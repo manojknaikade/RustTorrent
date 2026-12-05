@@ -198,6 +198,8 @@ pub struct Snapshot {
     pub notices: Arc<Vec<Notice>>,
     /// Set while the engine is stopped and nothing is sent or received: says why.
     pub blocked: Option<String>,
+    /// Set by the watchdog when the engine has stopped answering: says what it was doing.
+    pub stalled: Option<String>,
     /// The network interfaces that are connected right now.
     pub interfaces: Vec<Interface>,
     /// The remote-control page is being served right now.

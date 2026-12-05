@@ -28,6 +28,7 @@ pub mod rules;
 pub mod secrets;
 pub mod store;
 mod stream;
+mod watchdog;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -80,6 +81,7 @@ pub struct Core {
     tx: tokio::sync::mpsc::UnboundedSender<Command>,
     shared: Shared,
     thread: Option<std::thread::JoinHandle<()>>,
+    pulse: Arc<watchdog::Pulse>,
 }
 
 impl Core {
@@ -88,18 +90,22 @@ impl Core {
     pub fn start(data_dir: PathBuf, on_change: impl Fn() + Send + Sync + 'static) -> Self {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let shared: Shared = Arc::new(Mutex::new(Arc::new(Snapshot::default())));
+        watchdog::log_panics(&data_dir);
+        let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(on_change);
+        let pulse = watchdog::Pulse::new();
         let thread = {
-            let shared = shared.clone();
-            let tx = tx.clone();
+            let (shared, tx, pulse, on_change) = (shared.clone(), tx.clone(), pulse.clone(), on_change.clone());
             std::thread::Builder::new()
                 .name("rusttorrent-core".into())
-                .spawn(move || engine::run(data_dir, rx, tx, shared, Arc::new(on_change)))
+                .spawn(move || engine::run(data_dir, rx, tx, shared, on_change, pulse))
                 .expect("starting the core thread")
         };
+        watchdog::watch(pulse.clone(), shared.clone(), on_change);
         Self {
             tx,
             shared,
             thread: Some(thread),
+            pulse,
         }
     }
 
@@ -121,6 +127,7 @@ impl Core {
 
     /// Saves everything and stops the engine. Waits a few seconds at most.
     pub fn shutdown(&mut self) {
+        self.pulse.quit();
         self.send(Command::Shutdown);
         if let Some(thread) = self.thread.take() {
             let deadline = Instant::now() + Duration::from_secs(5);

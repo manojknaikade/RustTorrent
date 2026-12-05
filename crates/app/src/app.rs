@@ -2674,6 +2674,18 @@ impl App {
                 ui.add_space(4.0);
             });
         }
+        if let Some(why) = self.snap.stalled.clone() {
+            egui::Panel::top("stalled").show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(why).strong().color(color(State::Error)));
+                    if ui.button("Show Log").clicked() {
+                        self.extras.open_log();
+                    }
+                });
+                ui.add_space(4.0);
+            });
+        }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("side")
             .resizable(false)
