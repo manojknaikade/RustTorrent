@@ -433,6 +433,8 @@ async fn main_loop(
     on_change: OnChange,
     pulse: Arc<Pulse>,
 ) -> anyhow::Result<()> {
+    // Until the first tick ends, everything here counts as one step for the watchdog.
+    pulse.begin("starting");
     std::fs::create_dir_all(&data_dir).map_err(|e| anyhow::anyhow!("Could not create {}: {e}", data_dir.display()))?;
     let (store, note) = Store::load(&data_dir.join("state.json"))?;
 
@@ -523,11 +525,11 @@ async fn main_loop(
                 }
             },
             Some(done) = add_rx.recv() => {
-                w.added(done);
+                w.guarded("taking in an added torrent", |w| w.added(done));
                 w.guarded_tick().await;
             }
             Some(done) = feed_rx.recv() => {
-                w.feed_done(done);
+                w.guarded("reading a feed", |w| w.feed_done(done));
                 w.guarded_tick().await;
             }
             _ = timer.tick() => w.guarded_tick().await,
@@ -565,11 +567,32 @@ impl Worker {
         }
     }
 
+    /// Runs work that does not wait on anything. A panic in it is reported, and the engine
+    /// carries on.
+    fn guarded(&mut self, step: &str, work: impl FnOnce(&mut Self)) {
+        self.pulse.begin(step);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(self)));
+        self.pulse.end();
+        if let Err(payload) = result {
+            self.broke(step, crate::watchdog::panic_text(&*payload));
+        }
+    }
+
     fn broke(&mut self, step: &str, error: String) {
         let text = format!("Program error while {step}: {error}. RustTorrent carried on.");
         // A fault that repeats every second is shown once.
         if self.notices.last().is_none_or(|n| n.text != text) {
             self.notice(text, true);
+        }
+        // A tick that panics never gets to publish its snapshot, so the notice is shown here.
+        let mut current = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if !Arc::ptr_eq(&current.notices, &self.notices) {
+            *current = Arc::new(Snapshot {
+                notices: self.notices.clone(),
+                ..(**current).clone()
+            });
+            drop(current);
+            (self.on_change)();
         }
     }
 

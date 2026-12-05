@@ -143,11 +143,14 @@ pub(crate) fn show(shared: &Shared, on_change: &Arc<dyn Fn() + Send + Sync>, tex
     on_change();
 }
 
-static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+/// The log of the core started last. A process normally runs one core.
+static LOG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Writes panics to the log from now on, as well as where they went before.
+/// Writes panics to the log in `data_dir` from now on, as well as where they went before.
 pub(crate) fn log_panics(data_dir: &std::path::Path) {
-    if LOG_PATH.set(data_dir.join("rusttorrent.log")).is_err() {
+    *LOG_PATH.lock().unwrap_or_else(|e| e.into_inner()) = Some(data_dir.join("rusttorrent.log"));
+    static HOOKED: OnceLock<()> = OnceLock::new();
+    if HOOKED.set(()).is_err() {
         return;
     }
     static LOGGED: AtomicUsize = AtomicUsize::new(0);
@@ -171,8 +174,10 @@ pub(crate) fn log_panics(data_dir: &std::path::Path) {
 
 /// Adds a line to the log, with the time first like the engine's own lines.
 fn log(text: &str) {
-    let Some(path) = LOG_PATH.get() else { return };
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    let Some(path) = LOG_PATH.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(file, "{} {text}", crate::now_secs());
     }
 }
