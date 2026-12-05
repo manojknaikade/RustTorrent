@@ -396,13 +396,15 @@ pub(crate) fn run(
         Err(e) => return fail(format!("Could not start: {e}")),
     };
     let main = main_loop(data_dir, rx, tx, shared.clone(), on_change.clone(), pulse.clone());
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.block_on(main))) {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.block_on(main)));
+    // However the loop ended, there is no engine left to watch: a startup error would
+    // otherwise leave its step open and be reported as a stall.
+    pulse.quit();
+    match result {
         Ok(Ok(())) => {}
         Ok(Err(e)) => fail(format!("{e:#}")),
         Err(payload) => {
             // The loop catches panics in commands and ticks, so this is one while starting.
-            // Its message replaces anything the watchdog would say.
-            pulse.quit();
             let text = crate::watchdog::panic_text(&*payload);
             if shared.lock().unwrap_or_else(|e| e.into_inner()).ready {
                 crate::watchdog::show(
