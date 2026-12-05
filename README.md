@@ -72,6 +72,7 @@ The window
 - Dark and light themes.
 - When a download finishes: a notification, and optionally a program is run (`%N` is the torrent's name, `%F` its folder). When all downloads finish, the app can quit, or put the computer to sleep or shut it down after a 30-second countdown that can be cancelled.
 - Keeps the Mac awake while transferring, if switched on.
+- If the engine stops answering for 20 seconds, a banner says what it was doing and the log records it. A program error while the engine handles a command or updates is logged, and the engine carries on.
 - Closing the window minimizes it to the Dock; downloads go on. Quit with Cmd-Q or the app menu.
 - An optional menu-bar icon (macOS): with it on, closing the window hides it and the Dock icon instead, and the icon's menu shows the speeds and can pause, resume or quit.
 - Esc closes every dialog and window: Settings, the statistics, the log and the rest.

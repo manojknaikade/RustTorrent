@@ -34,6 +34,7 @@ use crate::model::{FeedView, FileMeta, Notice, PeerView, Snapshot, State, Torren
 use crate::net::{self, Interface};
 use crate::rules::{self, Clock, Move, Schedule};
 use crate::store::{Record, Store, WatchFolder};
+use crate::watchdog::Pulse;
 use crate::{now_secs, Shared};
 
 mod feed_preview;
@@ -365,6 +366,8 @@ struct Worker {
     streams: Option<crate::stream::Streams>,
     /// Keeps the port forwarded over NAT-PMP while the engine runs.
     natpmp: Option<crate::natpmp::Mapper>,
+    /// Tells the watchdog what the engine is doing.
+    pulse: Arc<Pulse>,
 }
 
 mod make;
@@ -379,6 +382,7 @@ pub(crate) fn run(
     tx: UnboundedSender<Command>,
     shared: Shared,
     on_change: OnChange,
+    pulse: Arc<Pulse>,
 ) {
     let fail = |text: String| {
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(Snapshot {
@@ -391,8 +395,30 @@ pub(crate) fn run(
         Ok(rt) => rt,
         Err(e) => return fail(format!("Could not start: {e}")),
     };
-    if let Err(e) = runtime.block_on(main_loop(data_dir, rx, tx, shared.clone(), on_change.clone())) {
-        fail(format!("{e:#}"));
+    let main = main_loop(data_dir, rx, tx, shared.clone(), on_change.clone(), pulse.clone());
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.block_on(main)));
+    // However the loop ended, there is no engine left to watch: a startup error would
+    // otherwise leave its step open and be reported as a stall.
+    pulse.quit();
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => fail(format!("{e:#}")),
+        Err(payload) => {
+            // The loop catches panics in commands and ticks, so this is one while starting.
+            let text = crate::watchdog::panic_text(&*payload);
+            if shared.lock().unwrap_or_else(|e| e.into_inner()).ready {
+                crate::watchdog::show(
+                    &shared,
+                    &on_change,
+                    format!(
+                        "The engine stopped because of a program error ({text}). Quit RustTorrent \
+                         and open it again. The log has the details."
+                    ),
+                );
+            } else {
+                fail(format!("A program error stopped it: {text}"));
+            }
+        }
     }
     runtime.shutdown_timeout(Duration::from_secs(2));
 }
@@ -407,7 +433,10 @@ async fn main_loop(
     tx: UnboundedSender<Command>,
     shared: Shared,
     on_change: OnChange,
+    pulse: Arc<Pulse>,
 ) -> anyhow::Result<()> {
+    // Until the first tick ends, everything here counts as one step for the watchdog.
+    pulse.begin("starting");
     std::fs::create_dir_all(&data_dir).map_err(|e| anyhow::anyhow!("Could not create {}: {e}", data_dir.display()))?;
     let (store, note) = Store::load(&data_dir.join("state.json"))?;
 
@@ -463,6 +492,7 @@ async fn main_loop(
         moves: HashMap::new(),
         announce: HashSet::new(),
         streams: None,
+        pulse: pulse.clone(),
     };
     if let Some(note) = note {
         w.notice(note, true);
@@ -471,7 +501,7 @@ async fn main_loop(
     for text in std::mem::take(&mut w.store.data.pending) {
         w.add(text, None);
     }
-    w.tick().await;
+    w.guarded_tick().await;
 
     let mut timer = tokio::time::interval(Duration::from_secs(1));
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -480,7 +510,7 @@ async fn main_loop(
             command = rx.recv() => match command {
                 None | Some(Command::Shutdown) => break,
                 Some(command) => {
-                    w.handle(command).await;
+                    w.guarded_handle(command).await;
                     // Take everything already waiting before doing the work of a tick.
                     let mut stop = false;
                     while let Ok(command) = rx.try_recv() {
@@ -488,25 +518,26 @@ async fn main_loop(
                             stop = true;
                             break;
                         }
-                        w.handle(command).await;
+                        w.guarded_handle(command).await;
                     }
                     if stop {
                         break;
                     }
-                    w.tick().await;
+                    w.guarded_tick().await;
                 }
             },
             Some(done) = add_rx.recv() => {
-                w.added(done);
-                w.tick().await;
+                w.guarded("taking in an added torrent", |w| w.added(done));
+                w.guarded_tick().await;
             }
             Some(done) = feed_rx.recv() => {
-                w.feed_done(done);
-                w.tick().await;
+                w.guarded("reading a feed", |w| w.feed_done(done));
+                w.guarded_tick().await;
             }
-            _ = timer.tick() => w.tick().await,
+            _ = timer.tick() => w.guarded_tick().await,
         }
     }
+    pulse.begin("shutting down");
 
     if let Some(task) = w.remote_task.take() {
         task.abort();
@@ -517,6 +548,56 @@ async fn main_loop(
 }
 
 impl Worker {
+    /// Handles one command. A panic in it is reported, and the engine carries on.
+    async fn guarded_handle(&mut self, command: Command) {
+        let step = format!("handling the {} command", crate::watchdog::command_name(&command));
+        self.pulse.begin(&step);
+        let result = crate::watchdog::catch(self.handle(command)).await;
+        self.pulse.end();
+        if let Err(e) = result {
+            self.broke(&step, e);
+        }
+    }
+
+    /// Does the work of a tick. A panic in it is reported, and the engine carries on.
+    async fn guarded_tick(&mut self) {
+        self.pulse.begin("updating");
+        let result = crate::watchdog::catch(self.tick()).await;
+        self.pulse.end();
+        if let Err(e) = result {
+            self.broke("updating", e);
+        }
+    }
+
+    /// Runs work that does not wait on anything. A panic in it is reported, and the engine
+    /// carries on.
+    fn guarded(&mut self, step: &str, work: impl FnOnce(&mut Self)) {
+        self.pulse.begin(step);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(self)));
+        self.pulse.end();
+        if let Err(payload) = result {
+            self.broke(step, crate::watchdog::panic_text(&*payload));
+        }
+    }
+
+    fn broke(&mut self, step: &str, error: String) {
+        let text = format!("Program error while {step}: {error}. RustTorrent carried on.");
+        // A fault that repeats every second is shown once.
+        if self.notices.last().is_none_or(|n| n.text != text) {
+            self.notice(text, true);
+        }
+        // A tick that panics never gets to publish its snapshot, so the notice is shown here.
+        let mut current = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if !Arc::ptr_eq(&current.notices, &self.notices) {
+            *current = Arc::new(Snapshot {
+                notices: self.notices.clone(),
+                ..(**current).clone()
+            });
+            drop(current);
+            (self.on_change)();
+        }
+    }
+
     fn notice(&mut self, text: impl Into<String>, error: bool) {
         let notice = Notice {
             at: now_secs(),
@@ -1895,9 +1976,12 @@ impl Worker {
     async fn tick(&mut self) {
         if self.last_scan.is_none_or(|t| t.elapsed() >= SCAN_EVERY) {
             self.last_scan = Some(Instant::now());
+            self.pulse.name("reading the watch folders");
             self.scan_watch_dirs();
         }
+        self.pulse.name("starting the engine session");
         self.ensure_session().await;
+        self.pulse.name("updating");
         self.poll_feeds();
 
         let mut torrents = Vec::new();
@@ -1919,8 +2003,10 @@ impl Worker {
         let seed_secs = self.seed_clock.elapsed().as_secs();
         self.seed_clock += Duration::from_secs(seed_secs);
 
+        self.pulse.name("moving finished downloads");
         self.start_final_moves().await;
         self.move_tick().await;
+        self.pulse.name("updating the torrents");
         if let Some(session) = self.session.clone() {
             // First look at every torrent, then let the rules see them all together.
             let mut rows = Vec::new();
@@ -2133,10 +2219,12 @@ impl Worker {
             });
         }
 
+        self.pulse.name("saving");
         if self.dirty && self.last_save.elapsed() >= SAVE_EVERY {
             self.save();
         }
 
+        self.pulse.name("starting the remote control");
         // A port that was taken may be free by now.
         if self.store.data.settings.remote.enabled
             && self.remote_task.is_none()
@@ -2145,7 +2233,9 @@ impl Worker {
             self.start_remote().await;
         }
 
+        self.pulse.name("making a torrent");
         let (making, details) = self.make_tick().await;
+        self.pulse.name("updating");
         if self.comfort.speeds.changes(down_total, up_total) {
             Arc::make_mut(&mut self.comfort.speeds).push(now_secs(), down_total, up_total);
         }
@@ -2154,6 +2244,7 @@ impl Worker {
         let snapshot = Snapshot {
             ready: true,
             fatal: None,
+            stalled: None,
             torrents,
             down_bps: down_total,
             up_bps: up_total,
