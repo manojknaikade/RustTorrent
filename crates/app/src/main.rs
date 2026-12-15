@@ -65,6 +65,32 @@ fn main() -> eframe::Result {
         .map(PathBuf::from)
         .unwrap_or_else(rusttorrent_core::default_data_dir);
     let _ = DATA_DIR.set(data_dir.clone());
+    // One copy per data folder: a second one would fail to start its engine.
+    let _instance = match rusttorrent_core::instance::claim(&data_dir, std::time::Duration::from_secs(5)) {
+        Ok(rusttorrent_core::instance::Instance::First(lock)) => Some(lock),
+        Ok(rusttorrent_core::instance::Instance::Running { pid }) => {
+            let links = take_inbox();
+            #[cfg(target_os = "macos")]
+            if let Some(pid) = pid {
+                if mac::hand_over(pid, &links) {
+                    return Ok(());
+                }
+            }
+            eprintln!(
+                "RustTorrent is already running{} with this data folder.",
+                pid.map(|p| format!(" (process {p})")).unwrap_or_default()
+            );
+            for link in links {
+                eprintln!("Not added here: {link}");
+            }
+            return Ok(());
+        }
+        // The lock file cannot be made (a read-only folder, say): run without it.
+        Err(e) => {
+            eprintln!("Could not check for another copy of RustTorrent: {e}");
+            None
+        }
+    };
     // The proxy password lives in the Keychain, not in state.json.
     rusttorrent_core::secrets::use_keychain();
 

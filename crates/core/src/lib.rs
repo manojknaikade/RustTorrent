@@ -12,6 +12,7 @@ pub mod episodes;
 pub mod feeds;
 pub mod format;
 pub mod import;
+pub mod instance;
 pub mod intake;
 pub mod limits;
 mod logfile;
