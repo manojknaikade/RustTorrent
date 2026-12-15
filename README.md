@@ -53,7 +53,7 @@ Limits
 - Global download and upload speed limits, limits for one torrent (in its details), and "slow mode": a second set of limits switched from the status bar or by its own schedule.
 - Queue: how many torrents download at once, seed at once, and are active at once; slow torrents can be left out of the count. Reorder from the right-click menu.
 - Stop seeding at a ratio (for all torrents or for one), after a seeding time, or after a time without upload.
-- Peers per torrent.
+- Peers per torrent. Trackers are asked for up to 200 peers, a peer that does not answer in 5 s frees its slot (10 s through a proxy), and when every slot is full and others wait, a peer that has kept the download choked for 90 s makes room.
 - Schedule: allow transfers only between two times of day, on chosen days.
 
 Network
@@ -66,7 +66,7 @@ Network
 
 The window
 
-- Details in the main window: overview with a piece map, files, peers and trackers for the selected torrent.
+- Details in the main window: overview with a piece map, files, peers and trackers for the selected torrent. The piece map shows which parts are downloaded and which are downloading now; below it a second bar shows how many connected peers have each part (red: none, orange: one, green: more), with the swarm's distributed copies and a warning when needed pieces are on no connected peer. Hover a part to see its pieces.
 - Sortable table with a column chooser, search, and filters by status, category and tag.
 - Speed graph in the toolbar, a Statistics window with all-time totals, and a Log window.
 - Dark and light themes.

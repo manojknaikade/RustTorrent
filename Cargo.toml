@@ -4,7 +4,7 @@ members = ["crates/core", "crates/app"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "0.15.1"
+version = "0.15.2"
 edition = "2021"
 license = "MIT"
 
@@ -67,9 +67,10 @@ opt-level = "s"
 # librqbit 9.1.0 with recheck, reannounce, file order and per-torrent speed limits added,
 # regex-lite in place of regex, a rustls feature with no crypto library built in, and a
 # blocklist that can be replaced while the session runs, trackers that can be edited, web
-# seeds (BEP 19), and a random piece order (most wanted files first) for when "Download in
-# order" is off.
+# seeds (BEP 19), a random piece order (most wanted files first) for when "Download in
+# order" is off, per-piece peer availability, a request for 200 peers from trackers, and
+# a peer that keeps us choked giving its slot up when others wait.
 # Each change is offered upstream on its own; this branch of the fork joins them.
 # https://github.com/manojknaikade/rqbit/tree/rusttorrent
 [patch.crates-io]
-librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "e67c631035cefdc824db4cbba90d18799fb3a08c" }
+librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "37bae8007509d1b070796945f238ffb160bc9e85" }

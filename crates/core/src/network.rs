@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use librqbit::{ConnectionOptions, ListenerMode, ListenerOptions};
+use librqbit::{ConnectionOptions, ListenerMode, ListenerOptions, PeerConnectionOptions};
 use serde::{Deserialize, Serialize};
 
 use crate::blocklist;
@@ -124,6 +124,9 @@ impl ProxySettings {
     }
 }
 
+/// How long to wait for a peer to accept a connection, when there is no proxy.
+pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The engine does not tie its connections to the proxy to the chosen interface, so the
 /// two together would let traffic leave some other way. Refused rather than allowed.
 pub const BOTH: &str = "A proxy cannot be used together with a chosen network interface: the engine would reach the proxy outside that interface.";
@@ -220,8 +223,15 @@ pub(crate) async fn prepare(
         enable_upnp_port_forwarding: settings.upnp,
         ..Default::default()
     };
-    let connect = settings.proxy.url().map(|proxy_url| ConnectionOptions {
-        proxy_url: Some(proxy_url),
+    // Each connection attempt holds one of the torrent's peer slots while it waits, and a
+    // peer that has not answered in 5 s seldom answers at all, so slots go to peers that
+    // do sooner (the engine waits 10 s). Through a proxy the engine's 10 s stay.
+    let connect = Some(ConnectionOptions {
+        proxy_url: settings.proxy.url(),
+        peer_opts: (!settings.proxy.enabled).then_some(PeerConnectionOptions {
+            connect_timeout: Some(CONNECT_TIMEOUT),
+            ..Default::default()
+        }),
         ..Default::default()
     });
     let (blocklist_url, list) = {
@@ -512,6 +522,24 @@ mod tests {
         };
         assert!(utp(on.clone()).await);
         assert!(!utp(NetworkSettings { proxy: proxy(), ..on }).await);
+    }
+
+    #[tokio::test]
+    async fn peers_get_a_short_connect_timeout_except_through_a_proxy() {
+        let dir = std::env::temp_dir();
+        let timeout = |s: NetworkSettings| {
+            let dir = dir.clone();
+            async move {
+                let connect = prepare(&s, None, &dir).await.unwrap().connect.unwrap();
+                connect.peer_opts.and_then(|o| o.connect_timeout)
+            }
+        };
+        assert_eq!(timeout(NetworkSettings::default()).await, Some(CONNECT_TIMEOUT));
+        let proxied = NetworkSettings {
+            proxy: proxy(),
+            ..Default::default()
+        };
+        assert_eq!(timeout(proxied).await, None);
     }
 
     /// A tiny SOCKS5 server that answers one connection: it records the login and the

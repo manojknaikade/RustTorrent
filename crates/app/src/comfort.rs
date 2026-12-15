@@ -487,41 +487,203 @@ pub fn sparkline(ui: &mut egui::Ui, extras: &mut Extras, snap: &Snapshot) {
     }
 }
 
-/// A thin bar that shows which parts of the torrent are downloaded.
+/// The colour for pieces being downloaded right now.
+fn active_color() -> Color32 {
+    ink(Color32::from_rgb(255, 204, 0))
+}
+
+/// The colour for a part of the torrent that `count` connected peers have, out of the
+/// most that have any one piece: red for none, orange for one, then green, stronger the
+/// more peers have it.
+fn availability_color(count: u8, most: u16, empty: Color32) -> Color32 {
+    match count {
+        0 => ink(Color32::from_rgb(240, 90, 90)),
+        1 => ink(Color32::from_rgb(240, 140, 50)),
+        n => {
+            let most = most.max(2) as f32;
+            // Log scale, so a few more peers still show when the most is large.
+            let t = ((n as f32).ln() / most.ln()).clamp(0.0, 1.0);
+            empty.lerp_to_gamma(ink(Color32::from_rgb(52, 199, 123)), 0.45 + 0.55 * t)
+        }
+    }
+}
+
+/// Paints cells left to right in `rect`, joining neighbours of the same colour.
+fn paint_cells(painter: &egui::Painter, rect: Rect, colors: impl ExactSizeIterator<Item = Option<Color32>>) {
+    let n = colors.len();
+    if n == 0 {
+        return;
+    }
+    let w = rect.width() / n as f32;
+    let mut run: Option<(usize, Color32)> = None;
+    let flush = |from: usize, to: usize, c: Color32| {
+        let x = rect.left() + from as f32 * w..=rect.left() + to as f32 * w;
+        painter.rect_filled(Rect::from_x_y_ranges(x, rect.y_range()), 0.0, c);
+    };
+    for (i, c) in colors.enumerate() {
+        match (run, c) {
+            (Some((_, rc)), Some(c)) if rc == c => {}
+            _ => {
+                if let Some((from, rc)) = run.take() {
+                    flush(from, i, rc);
+                }
+                run = c.map(|c| (i, c));
+            }
+        }
+    }
+    if let Some((from, rc)) = run {
+        flush(from, n, rc);
+    }
+}
+
+/// The cell under the pointer, if it is over `rect` split into `cells` cells.
+fn hovered_cell(response: &egui::Response, rect: Rect, cells: usize) -> Option<usize> {
+    let pos = response.hover_pos()?;
+    (cells > 0).then(|| (((pos.x - rect.left()) / rect.width() * cells as f32) as usize).min(cells - 1))
+}
+
+/// A small coloured square and its name, for a legend.
+fn swatch(ui: &mut egui::Ui, c: Color32, text: &str) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+    ui.painter().rect_filled(rect, 2.0, c);
+    ui.label(RichText::new(text).small().weak());
+}
+
+/// What one cell of the map holds, for its tooltip.
+fn cell_text(map: &PieceMap, c: usize) -> String {
+    let r = rusttorrent_core::comfort::cell_range(c, map.pieces as usize, map.cells.len());
+    let mut text = if r.len() == 1 {
+        format!("Piece {} of {}", r.start + 1, map.pieces)
+    } else {
+        format!("Pieces {}–{} of {}", r.start + 1, r.end, map.pieces)
+    };
+    let done = map.cells.get(c).copied().unwrap_or(0) as u32 * 100 / 255;
+    text.push_str(&format!("\n{done}% downloaded"));
+    if map.active.get(c).copied().unwrap_or(false) {
+        text.push_str(", downloading now");
+    }
+    if let Some(&a) = map.available.get(c) {
+        text.push_str(&match a {
+            0 => "\nNo connected peer has all of it".to_owned(),
+            1 => "\nOnly 1 connected peer has every piece here".to_owned(),
+            n => format!("\nAt least {n} connected peers have each piece here"),
+        });
+    }
+    text
+}
+
+/// The piece map: which parts are downloaded (and which are downloading now), and below
+/// it how many connected peers have each part, with a legend and the swarm's copies.
 pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::hover());
-    let done = if map.cells.is_empty() {
+    const LABEL_W: f32 = 64.0;
+    const H: f32 = 12.0;
+    let empty = ui.visuals().extreme_bg_color;
+    let n = map.cells.len();
+    let done = if n == 0 {
         0
     } else {
-        map.cells.iter().map(|&c| c as u64).sum::<u64>() * 100 / (map.cells.len() as u64 * 255)
+        map.cells.iter().map(|&c| c as u64).sum::<u64>() * 100 / (n as u64 * 255)
     };
+    let strip = |ui: &mut egui::Ui, label: &str| {
+        ui.horizontal(|ui| {
+            ui.add_sized([LABEL_W, H], egui::Label::new(RichText::new(label).small().weak()));
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), H), Sense::hover());
+            ui.painter().rect_filled(rect, 2.0, empty);
+            (rect, response)
+        })
+        .inner
+    };
+
+    // Downloaded, with the pieces being fetched marked along the top edge.
+    let (rect, response) = strip(ui, "Downloaded");
     name(
         &response,
         egui::Role::ProgressIndicator,
         format!("Pieces: {done}% of {} downloaded", map.pieces),
     );
     let painter = ui.painter_at(rect);
-    let empty = ui.visuals().extreme_bg_color;
-    painter.rect_filled(rect, 2.0, empty);
-    let n = map.cells.len();
-    if n > 0 {
-        let w = rect.width() / n as f32;
-        let mut i = 0;
-        while i < n {
-            let v = map.cells[i];
-            let mut j = i + 1;
-            while j < n && map.cells[j] == v {
-                j += 1;
-            }
-            if v > 0 {
-                let x = rect.left() + i as f32 * w..=rect.left() + j as f32 * w;
-                let c = empty.lerp_to_gamma(fill, v as f32 / 255.0);
-                painter.rect_filled(Rect::from_x_y_ranges(x, rect.y_range()), 0.0, c);
-            }
-            i = j;
+    paint_cells(
+        &painter,
+        rect,
+        map.cells
+            .iter()
+            .map(|&v| (v > 0).then(|| empty.lerp_to_gamma(fill, 0.35 + 0.65 * v as f32 / 255.0))),
+    );
+    if map.active.len() == n {
+        let top = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + 3.0));
+        paint_cells(&painter, top, map.active.iter().map(|&a| a.then(active_color)));
+    }
+    if let Some(c) = hovered_cell(&response, rect, n) {
+        response.on_hover_text(cell_text(map, c));
+    }
+
+    // How many connected peers have each part.
+    if map.available.len() == n && n > 0 {
+        let (rect, response) = strip(ui, "Peers have");
+        let rare = map.available.iter().filter(|&&a| a == 0).count() * 100 / n;
+        name(
+            &response,
+            egui::Role::Image,
+            format!("Availability: {rare}% of the torrent is on no connected peer"),
+        );
+        let painter = ui.painter_at(rect);
+        paint_cells(
+            &painter,
+            rect,
+            map.available
+                .iter()
+                .map(|&a| Some(availability_color(a, map.most, empty))),
+        );
+        if let Some(c) = hovered_cell(&response, rect, n) {
+            response.on_hover_text(cell_text(map, c));
         }
     }
-    response.on_hover_text(format!("Which parts are downloaded. {} pieces.", map.pieces));
+
+    // Legend and the swarm summary.
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
+        ui.spacing_mut().item_spacing.x = 4.0;
+        swatch(ui, fill, "Done");
+        ui.add_space(6.0);
+        swatch(ui, active_color(), "Downloading now");
+        ui.add_space(14.0);
+        if map.available.is_empty() {
+            ui.label(
+                RichText::new("Peer availability shows while the torrent runs.")
+                    .small()
+                    .weak(),
+            );
+            return;
+        }
+        swatch(ui, availability_color(0, map.most, empty), "No peer");
+        ui.add_space(6.0);
+        swatch(ui, availability_color(1, map.most, empty), "1 peer");
+        ui.add_space(6.0);
+        swatch(ui, availability_color(255, map.most, empty), "Many");
+        ui.add_space(14.0);
+        if let Some(copies) = map.copies {
+            let mut text = format!("{copies:.2} copies among connected peers");
+            if map.missing > 0 {
+                text.push_str(&format!(
+                    " · {} needed {} on no peer",
+                    map.missing,
+                    if map.missing == 1 { "piece is" } else { "pieces are" }
+                ));
+            }
+            let warn = map.missing > 0 || copies < 1.0;
+            let rt = RichText::new(text).small();
+            ui.label(if warn {
+                rt.color(ink(Color32::from_rgb(240, 140, 50)))
+            } else {
+                rt.weak()
+            })
+            .on_hover_text(
+                "Distributed copies: how many full copies of the torrent the connected peers \
+                     hold together. Below 1, some pieces are on no connected peer and the download \
+                     cannot finish until a peer that has them connects.",
+            );
+        }
+    });
 }
 
 /// The columns of the torrent list that can be hidden.
