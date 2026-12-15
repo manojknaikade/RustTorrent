@@ -69,7 +69,7 @@ The window
 - Details in the main window: overview with a piece map, files, peers and trackers for the selected torrent. The piece map shows which parts are downloaded and which are downloading now; below it a second bar shows how many connected peers have each part (red: none, orange: one, green: more), with the swarm's distributed copies and a warning when needed pieces are on no connected peer. Hover a part to see its pieces.
 - Sortable table with a column chooser, search, and filters by status, category and tag.
 - Speed graph in the toolbar, a Statistics window with all-time totals, and a Log window. Statistics shows peak download and peak upload apart: dashed lines on the graph for the last 5 minutes, the peaks since the app started, and the all-time peaks with their dates.
-- Only one copy runs at a time. Opening it again (or a link that starts a second copy) brings the running one forward and hands it the links.
+- One copy per data folder. A second copy started for the same folder (by opening the app again, from the terminal, or by a link) passes its links to the running copy and quits; on macOS it also brings the running copy to the front.
 - Dark and light themes.
 - When a download finishes: a notification, and optionally a program is run (`%N` is the torrent's name, `%F` its folder). When all downloads finish, the app can quit, or put the computer to sleep or shut it down after a 30-second countdown that can be cancelled.
 - Keeps the Mac awake while transferring, if switched on.

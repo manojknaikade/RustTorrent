@@ -383,10 +383,9 @@ pub fn copy_out(ctx: &egui::Context) {
     }
 }
 
-/// Gives `links` to the copy of the app already running as `pid` and brings it to the
-/// front. False if that copy is not an app bundle the system can open (such as a build
-/// run straight from the terminal).
-pub fn hand_over(pid: u32, links: &[String]) -> bool {
+/// Brings the copy of the app running as `pid` to the front. False if that copy is not an
+/// app bundle the system can open (such as a build run straight from the terminal).
+pub fn bring_forward(pid: u32) -> bool {
     let path: Option<String> = unsafe {
         let app: Option<Retained<AnyObject>> = msg_send![
             class!(NSRunningApplication),
@@ -402,12 +401,10 @@ pub fn hand_over(pid: u32, links: &[String]) -> bool {
     let Some(path) = path.filter(|p| p.ends_with(".app")) else {
         return false;
     };
-    // `open -a` reaches the running copy at that path: it gets the links as if they were
-    // clicked, and comes to the front.
+    // `open -a` on the running copy's own bundle activates it rather than starting another.
     std::process::Command::new("/usr/bin/open")
         .arg("-a")
         .arg(&path)
-        .args(links)
         .status()
         .is_ok_and(|s| s.success())
 }
