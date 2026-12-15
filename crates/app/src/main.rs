@@ -65,6 +65,46 @@ fn main() -> eframe::Result {
         .map(PathBuf::from)
         .unwrap_or_else(rusttorrent_core::default_data_dir);
     let _ = DATA_DIR.set(data_dir.clone());
+    // One copy per data folder: a second one would fail to start its engine.
+    let _instance = match rusttorrent_core::instance::claim(&data_dir, std::time::Duration::from_secs(5)) {
+        Ok(rusttorrent_core::instance::Instance::First(lock)) => {
+            // Links that later copies leave for this one.
+            let dir = data_dir.clone();
+            std::thread::spawn(move || loop {
+                for link in rusttorrent_core::instance::receive_links(&dir) {
+                    deliver(link);
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            });
+            Some(lock)
+        }
+        Ok(rusttorrent_core::instance::Instance::Running { pid }) => {
+            let links = take_inbox();
+            let sent = rusttorrent_core::instance::send_links(&data_dir, &links);
+            #[cfg(target_os = "macos")]
+            if let Some(pid) = pid {
+                mac::bring_forward(pid);
+            }
+            let which = pid.map(|p| format!(" (process {p})")).unwrap_or_default();
+            match sent {
+                Ok(()) if links.is_empty() => eprintln!("RustTorrent is already running{which} with this data folder."),
+                Ok(()) => eprintln!("RustTorrent is already running{which}; its links were passed to it."),
+                Err(e) => {
+                    eprintln!("RustTorrent is already running{which}, and its links could not be passed to it: {e}");
+                    for link in links {
+                        eprintln!("Not added: {link}");
+                    }
+                }
+            }
+            return Ok(());
+        }
+        // The lock file cannot be made, so the data folder cannot be written either and the
+        // app will say so when it saves: start rather than refuse with no window at all.
+        Err(e) => {
+            eprintln!("Could not check for another copy of RustTorrent: {e}");
+            None
+        }
+    };
     // The proxy password lives in the Keychain, not in state.json.
     rusttorrent_core::secrets::use_keychain();
 

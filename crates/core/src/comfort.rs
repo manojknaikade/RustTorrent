@@ -120,6 +120,28 @@ pub struct AllTime {
     pub uploaded: u64,
     /// Seconds the app has been running.
     pub running_secs: u64,
+    /// The highest total download speed seen, in bytes/s, and when (Unix seconds).
+    pub peak_down: u64,
+    pub peak_down_at: u64,
+    /// The highest total upload speed seen, in bytes/s, and when (Unix seconds).
+    pub peak_up: u64,
+    pub peak_up_at: u64,
+}
+
+impl AllTime {
+    /// Keeps the total speeds if either is a new peak. Returns true if one was.
+    pub fn note_speeds(&mut self, at: u64, down: u64, up: u64) -> bool {
+        let mut new = false;
+        if down > self.peak_down {
+            (self.peak_down, self.peak_down_at) = (down, at);
+            new = true;
+        }
+        if up > self.peak_up {
+            (self.peak_up, self.peak_up_at) = (up, at);
+            new = true;
+        }
+        new
+    }
 }
 
 /// Total download and upload speed over the last few minutes. Only changes are kept, so
@@ -418,6 +440,8 @@ pub(crate) struct Tracker {
     started_at: u64,
     /// Running time saved before this run.
     base_secs: u64,
+    /// The highest total download and upload speeds seen since the app started.
+    pub run_peak: (u64, u64),
 }
 
 impl Tracker {
@@ -433,6 +457,7 @@ impl Tracker {
             started: Instant::now(),
             started_at: crate::now_secs(),
             base_secs: all_time.running_secs,
+            run_peak: (0, 0),
         }
     }
 
@@ -608,6 +633,21 @@ mod tests {
         assert_eq!(distributed_copies(&[1, 2, 3, 1]), 1.5);
         assert_eq!(distributed_copies(&[0, 1]), 0.5);
         assert_eq!(distributed_copies(&[]), 0.0);
+    }
+
+    #[test]
+    fn peaks_are_kept_apart_for_download_and_upload() {
+        let mut a = AllTime::default();
+        assert!(a.note_speeds(10, 500, 20));
+        assert!(!a.note_speeds(11, 400, 20));
+        assert!(a.note_speeds(12, 100, 90));
+        assert_eq!(
+            (a.peak_down, a.peak_down_at, a.peak_up, a.peak_up_at),
+            (500, 10, 90, 12)
+        );
+        // A state file from before peaks were kept reads as no peaks yet.
+        let old: AllTime = serde_json::from_str(r#"{"downloaded":5,"uploaded":6,"running_secs":7}"#).unwrap();
+        assert_eq!((old.downloaded, old.peak_down, old.peak_up), (5, 0, 0));
     }
 
     #[test]

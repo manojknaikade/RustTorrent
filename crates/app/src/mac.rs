@@ -383,6 +383,32 @@ pub fn copy_out(ctx: &egui::Context) {
     }
 }
 
+/// Brings the copy of the app running as `pid` to the front. False if that copy is not an
+/// app bundle the system can open (such as a build run straight from the terminal).
+pub fn bring_forward(pid: u32) -> bool {
+    let path: Option<String> = unsafe {
+        let app: Option<Retained<AnyObject>> = msg_send![
+            class!(NSRunningApplication),
+            runningApplicationWithProcessIdentifier: pid as i32
+        ];
+        app.and_then(|app| {
+            let url: Option<Retained<NSURL>> = msg_send![&*app, bundleURL];
+            url
+        })
+        .and_then(|url| url.path())
+        .map(|p| p.to_string())
+    };
+    let Some(path) = path.filter(|p| p.ends_with(".app")) else {
+        return false;
+    };
+    // `open -a` on the running copy's own bundle activates it rather than starting another.
+    std::process::Command::new("/usr/bin/open")
+        .arg("-a")
+        .arg(&path)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
