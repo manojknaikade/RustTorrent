@@ -5,7 +5,9 @@
 //! until it is started again, and only the files it reads later come from the new version.
 //! This watches the program file and, once it has changed, the window offers a restart.
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 /// How often the program file is looked at.
 const EVERY: Duration = Duration::from_secs(5);
@@ -31,43 +33,59 @@ fn stamp(path: &Path) -> Option<Stamp> {
     })
 }
 
-pub struct Watch {
-    exe: Option<PathBuf>,
-    at_start: Option<Stamp>,
-    checked: Instant,
-    replaced: bool,
+/// The program file as it was when the app started.
+struct Original {
+    exe: PathBuf,
+    at_start: Stamp,
 }
 
-impl Default for Watch {
-    fn default() -> Self {
-        let exe = std::env::current_exe().ok();
-        Self::of(exe)
+impl Original {
+    fn of(exe: PathBuf) -> Option<Self> {
+        let at_start = stamp(&exe)?;
+        Some(Self { exe, at_start })
     }
+
+    /// Whether the file is now another one. A missing file is not, yet: it may be in the
+    /// middle of being copied in.
+    fn replaced(&self) -> bool {
+        stamp(&self.exe).is_some_and(|now| now != self.at_start)
+    }
+}
+
+pub struct Watch {
+    /// Read only to restart, which needs a Unix shell.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    exe: Option<PathBuf>,
+    replaced: Arc<AtomicBool>,
 }
 
 impl Watch {
-    fn of(exe: Option<PathBuf>) -> Self {
-        let at_start = exe.as_deref().and_then(stamp);
-        Self {
-            exe,
-            at_start,
-            checked: Instant::now(),
-            replaced: false,
+    /// Watches the program file from a thread of its own, so an idle window need not wake
+    /// to look. `on_replaced` runs once, when the file has changed: it should wake the window.
+    pub fn start(on_replaced: impl Fn() + Send + 'static) -> Self {
+        let exe = std::env::current_exe().ok();
+        let replaced = Arc::new(AtomicBool::new(false));
+        if let Some(original) = exe.clone().and_then(Original::of) {
+            let flag = Arc::clone(&replaced);
+            let spawned = std::thread::Builder::new()
+                .name("rusttorrent-update-watch".into())
+                .spawn(move || {
+                    while !original.replaced() {
+                        std::thread::sleep(EVERY);
+                    }
+                    flag.store(true, Ordering::Relaxed);
+                    on_replaced();
+                });
+            if let Err(e) = spawned {
+                eprintln!("Not watching for updates: {e}");
+            }
         }
+        Self { exe, replaced }
     }
 
-    /// Whether the program on disk is no longer the one running. Looks at the file at most
-    /// every few seconds; once it has changed, stays true.
-    pub fn replaced(&mut self) -> bool {
-        if self.replaced || self.at_start.is_none() || self.checked.elapsed() < EVERY {
-            return self.replaced;
-        }
-        self.checked = Instant::now();
-        // Missing for a moment while the new version is copied in: look again later.
-        if let Some(now) = self.exe.as_deref().and_then(stamp) {
-            self.replaced = Some(now) != self.at_start;
-        }
-        self.replaced
+    /// Whether a new version was installed over this running copy.
+    pub fn replaced(&self) -> bool {
+        self.replaced.load(Ordering::Relaxed)
     }
 
     /// Arranges for the app to be opened again once this copy has ended: a small shell
@@ -115,17 +133,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("program");
         std::fs::write(&file, b"old").unwrap();
-        let mut watch = Watch::of(Some(file.clone()));
-        watch.checked -= EVERY;
-        assert!(!watch.replaced(), "unchanged");
+        let original = Original::of(file.clone()).unwrap();
+        assert!(!original.replaced(), "unchanged");
 
         // As an installer does: a new file put in the old one's place.
         let new = dir.join("program.new");
         std::fs::write(&new, b"newer").unwrap();
         std::fs::rename(&new, &file).unwrap();
-        assert!(!watch.replaced(), "not looked at again so soon");
-        watch.checked -= EVERY;
-        assert!(watch.replaced());
+        assert!(original.replaced());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -135,10 +150,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("program");
         std::fs::write(&file, b"old").unwrap();
-        let mut watch = Watch::of(Some(file.clone()));
+        let original = Original::of(file.clone()).unwrap();
         std::fs::remove_file(&file).unwrap();
-        watch.checked -= EVERY;
-        assert!(!watch.replaced());
+        assert!(!original.replaced());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -423,7 +423,11 @@ impl App {
             adding: Default::default(),
             quit: false,
             quit_ok: false,
-            update: Default::default(),
+            update: crate::update::Watch::start(|| {
+                if let Some(ctx) = crate::CTX.get() {
+                    ctx.request_repaint();
+                }
+            }),
             restart_error: None,
             limits: None,
             create: None,
@@ -579,6 +583,41 @@ impl App {
             });
         });
         ui.add_space(6.0);
+    }
+
+    /// Says that a new version was installed over this running copy, and offers to restart.
+    fn update_bar(&mut self, ui: &mut egui::Ui) {
+        if !self.update.replaced() {
+            return;
+        }
+        // Without a way to restart from here, the user does it.
+        let can_restart = cfg!(unix) && self.restart_error.is_none();
+        egui::Panel::top("updated").show(ui, |ui| {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let text = match &self.restart_error {
+                    Some(e) => format!("Could not restart RustTorrent ({e}). Quit it and open it again."),
+                    None if can_restart => {
+                        "A new version of RustTorrent was installed while this one ran. Restart to use it.".to_owned()
+                    }
+                    None => "A new version of RustTorrent was installed while this one ran. \
+                             Quit it and open it again to use it."
+                        .to_owned(),
+                };
+                ui.label(RichText::new(text).strong());
+                #[cfg(unix)]
+                if can_restart && ui.button("Restart").clicked() {
+                    match self.update.relaunch_after_exit() {
+                        Ok(()) => {
+                            self.quit_ok = true;
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(e) => self.restart_error = Some(e.to_string()),
+                    }
+                }
+            });
+            ui.add_space(4.0);
+        });
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -2578,6 +2617,7 @@ impl App {
             self.quit = true;
         }
         if let Some(fatal) = self.snap.fatal.clone() {
+            self.update_bar(ui);
             egui::CentralPanel::default().show(ui, |ui| {
                 ui.add_space(40.0);
                 ui.vertical_centered(|ui| {
@@ -2692,31 +2732,7 @@ impl App {
                 ui.add_space(4.0);
             });
         }
-        if self.update.replaced() {
-            egui::Panel::top("updated").show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    let text = match &self.restart_error {
-                        Some(e) => format!("Could not restart RustTorrent ({e}). Quit it and open it again."),
-                        None => "A new version of RustTorrent was installed while this one ran. \
-                                 Restart to use it."
-                            .to_owned(),
-                    };
-                    ui.label(RichText::new(text).strong());
-                    #[cfg(unix)]
-                    if self.restart_error.is_none() && ui.button("Restart").clicked() {
-                        match self.update.relaunch_after_exit() {
-                            Ok(()) => {
-                                self.quit_ok = true;
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            }
-                            Err(e) => self.restart_error = Some(e.to_string()),
-                        }
-                    }
-                });
-                ui.add_space(4.0);
-            });
-        }
+        self.update_bar(ui);
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("side")
             .resizable(false)
