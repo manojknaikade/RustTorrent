@@ -241,6 +241,9 @@ pub fn squeeze_min(counts: &[u16], cells: usize) -> Vec<u8> {
 pub fn squeeze_any(pieces: &[u32], n: usize, cells: usize) -> Vec<bool> {
     let cells = cells.min(n);
     let mut out = vec![false; cells];
+    if cells == 0 {
+        return out;
+    }
     for &p in pieces {
         let p = p as usize;
         if p < n {
@@ -288,7 +291,12 @@ pub(crate) fn piece_map(session: &Arc<librqbit::Session>, handle: &librqbit::Man
         },
         copies: counts.as_deref().map(distributed_copies),
         missing,
-        most: counts.as_deref().and_then(|c| c.iter().copied().max()).unwrap_or(0),
+        // Capped like `available`, so the strongest colour can be reached.
+        most: counts
+            .as_deref()
+            .and_then(|c| c.iter().copied().max())
+            .unwrap_or(0)
+            .min(255),
     })
 }
 
@@ -591,6 +599,7 @@ mod tests {
             }
         }
         assert_eq!(squeeze_any(&[99], 5, 3), vec![false; 3]);
+        assert!(squeeze_any(&[0], 5, 0).is_empty());
     }
 
     #[test]

@@ -564,9 +564,9 @@ fn cell_text(map: &PieceMap, c: usize) -> String {
     }
     if let Some(&a) = map.available.get(c) {
         text.push_str(&match a {
-            0 => "\nNo connected peer has all of it".to_owned(),
-            1 => "\nOnly 1 connected peer has every piece here".to_owned(),
-            n => format!("\nAt least {n} connected peers have each piece here"),
+            0 => "\nSome pieces here are on no connected peer".to_owned(),
+            1 => "\nEach piece here is on at least 1 connected peer".to_owned(),
+            n => format!("\nEach piece here is on at least {n} connected peers"),
         });
     }
     text
@@ -607,7 +607,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
         rect,
         map.cells
             .iter()
-            .map(|&v| (v > 0).then(|| empty.lerp_to_gamma(fill, 0.35 + 0.65 * v as f32 / 255.0))),
+            .map(|&v| (v > 0).then(|| empty.lerp_to_gamma(fill, v as f32 / 255.0))),
     );
     if map.active.len() == n {
         let top = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + 3.0));
@@ -620,7 +620,17 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
     // How many connected peers have each part.
     if map.available.len() == n && n > 0 {
         let (rect, response) = strip(ui, "Peers have");
-        let rare = map.available.iter().filter(|&&a| a == 0).count() * 100 / n;
+        // Cells hold different numbers of pieces, so weigh each by its pieces.
+        let pieces = map.pieces as usize;
+        let rare = map
+            .available
+            .iter()
+            .enumerate()
+            .filter(|&(_, &a)| a == 0)
+            .map(|(c, _)| rusttorrent_core::comfort::cell_range(c, pieces, n).len())
+            .sum::<usize>()
+            * 100
+            / pieces.max(1);
         name(
             &response,
             egui::Role::Image,
