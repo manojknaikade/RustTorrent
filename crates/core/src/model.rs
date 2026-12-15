@@ -223,6 +223,8 @@ pub struct Snapshot {
     pub all_time: crate::comfort::AllTime,
     /// When this run started, in seconds since 1970.
     pub running_since: u64,
+    /// The highest total download and upload speeds since the app started, in bytes/s.
+    pub run_peak: (u64, u64),
     /// Downloads that finished while the app was running, oldest first.
     pub finished: Vec<crate::comfort::Finished>,
     /// Counts up each time every download has finished and the user asked for something

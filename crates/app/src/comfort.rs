@@ -232,7 +232,21 @@ impl Extras {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("↓ download").color(ink(DOWN)));
                     ui.label(RichText::new("↑ upload").color(ink(UP)));
+                    ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
                 });
+                ui.add_space(8.0);
+                ui.label(RichText::new("Since RustTorrent was started this time").weak());
+                egui::Grid::new("this_run")
+                    .num_columns(2)
+                    .spacing([24.0, 4.0])
+                    .show(ui, |ui| {
+                        let (d, u) = snap.run_peak;
+                        for (k, v, c) in [("Peak download", d, DOWN), ("Peak upload", u, UP)] {
+                            ui.label(RichText::new(k).weak());
+                            ui.label(RichText::new(format::speed(v)).color(ink(c)));
+                            ui.end_row();
+                        }
+                    });
                 ui.add_space(8.0);
                 ui.label(RichText::new("Since RustTorrent was first started").weak());
                 let a = &snap.all_time;
@@ -241,14 +255,26 @@ impl Extras {
                     .num_columns(2)
                     .spacing([24.0, 4.0])
                     .show(ui, |ui| {
-                        for (k, v) in [
-                            ("Downloaded", format::bytes(a.downloaded)),
-                            ("Uploaded", format::bytes(a.uploaded)),
-                            ("Ratio", format::ratio(a.uploaded, a.downloaded)),
-                            ("Time running", format::duration(running)),
+                        let peak = |bps: u64, at: u64| {
+                            if bps == 0 {
+                                "–".to_owned()
+                            } else {
+                                format!("{}  ({})", format::speed(bps), rusttorrent_core::make::date_text(at))
+                            }
+                        };
+                        for (k, v, c) in [
+                            ("Downloaded", format::bytes(a.downloaded), None),
+                            ("Uploaded", format::bytes(a.uploaded), None),
+                            ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
+                            ("Peak download", peak(a.peak_down, a.peak_down_at), Some(DOWN)),
+                            ("Peak upload", peak(a.peak_up, a.peak_up_at), Some(UP)),
+                            ("Time running", format::duration(running), None),
                         ] {
                             ui.label(RichText::new(k).weak());
-                            ui.label(v);
+                            ui.label(match c {
+                                Some(c) => RichText::new(v).color(ink(c)),
+                                None => RichText::new(v),
+                            });
                             ui.end_row();
                         }
                     });
@@ -376,20 +402,24 @@ pub fn name(response: &egui::Response, kind: egui::Role, text: impl Into<String>
     response.widget_info(|| egui::WidgetInfo::labeled(kind, true, &text));
 }
 
+/// The highest download and the highest upload speed in a series, apart.
+fn peaks(series: &[(u64, u64)]) -> (u64, u64) {
+    series.iter().fold((0, 0), |(d, u), &(sd, su)| (d.max(sd), u.max(su)))
+}
+
 /// Download and upload speed over the last few minutes, newest on the right.
 pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     if labels {
         // The toolbar's small graph is named by `sparkline`.
         response.widget_info(|| {
-            let peak = speeds
-                .series(now(), HISTORY_SECS)
-                .iter()
-                .map(|&(d, u)| d.max(u))
-                .max()
-                .unwrap_or(0);
-            let text = if peak > 0 {
-                format!("Speed graph, last 5 minutes. Peak {}.", format::speed(peak))
+            let (down, up) = peaks(&speeds.series(now(), HISTORY_SECS));
+            let text = if down.max(up) > 0 {
+                format!(
+                    "Speed graph, last 5 minutes. Peak download {}, peak upload {}.",
+                    format::speed(down),
+                    format::speed(up)
+                )
             } else {
                 "Speed graph, last 5 minutes. Idle.".to_owned()
             };
@@ -403,7 +433,8 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 3.0, visuals.extreme_bg_color);
     let series = speeds.series(now(), HISTORY_SECS);
-    let peak = series.iter().map(|&(d, u)| d.max(u)).max().unwrap_or(0);
+    let (peak_down, peak_up) = peaks(&series);
+    let peak = peak_down.max(peak_up);
     // Leave a little room above the highest point.
     let top = peak.max(1024) as f32 * 1.15;
     let inner = rect.shrink(1.5);
@@ -439,17 +470,40 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
         let font = egui::FontId::proportional(10.0);
         let weak = visuals.weak_text_color();
         let pad = Vec2::new(4.0, 2.0);
-        painter.text(
-            rect.left_top() + pad,
-            egui::Align2::LEFT_TOP,
-            if peak > 0 {
-                format!("peak {}", format::speed(peak))
-            } else {
-                "idle".to_owned()
-            },
-            font.clone(),
-            weak,
-        );
+        // A dashed line at each direction's peak, in its colour.
+        for (value, c) in [(peak_down, down), (peak_up, up)] {
+            if value > 0 {
+                let y = at(0, value).y;
+                let dashes = Shape::dashed_line(
+                    &[Pos2::new(inner.left(), y), Pos2::new(inner.right(), y)],
+                    Stroke::new(1.0, c.gamma_multiply(0.7)),
+                    4.0,
+                    3.0,
+                );
+                painter.extend(dashes);
+            }
+        }
+        if peak > 0 {
+            let down_text = format!("↓ peak {}", format::speed(peak_down));
+            let galley = painter.layout_no_wrap(down_text, font.clone(), down);
+            let width = galley.size().x;
+            painter.galley(rect.left_top() + pad, galley, down);
+            painter.text(
+                rect.left_top() + pad + Vec2::new(width + 10.0, 0.0),
+                egui::Align2::LEFT_TOP,
+                format!("↑ peak {}", format::speed(peak_up)),
+                font.clone(),
+                up,
+            );
+        } else {
+            painter.text(
+                rect.left_top() + pad,
+                egui::Align2::LEFT_TOP,
+                "idle",
+                font.clone(),
+                weak,
+            );
+        }
         painter.text(
             rect.left_bottom() + Vec2::new(pad.x, -pad.y),
             egui::Align2::LEFT_BOTTOM,

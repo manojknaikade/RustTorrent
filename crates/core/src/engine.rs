@@ -2239,6 +2239,11 @@ impl Worker {
         if self.comfort.speeds.changes(down_total, up_total) {
             Arc::make_mut(&mut self.comfort.speeds).push(now_secs(), down_total, up_total);
         }
+        let run_peak = &mut self.comfort.run_peak;
+        *run_peak = (run_peak.0.max(down_total), run_peak.1.max(up_total));
+        if self.store.data.all_time.note_speeds(now_secs(), down_total, up_total) {
+            self.dirty = true;
+        }
         self.share_settings_and_feeds();
         (self.comfort).check_all_done(self.store.data.settings.comfort.when_all_done, &torrents);
         let snapshot = Snapshot {
@@ -2277,6 +2282,7 @@ impl Worker {
                 ..self.store.data.all_time
             },
             running_since: self.comfort.running().1,
+            run_peak: self.comfort.run_peak,
             finished: self.comfort.finished.clone(),
             all_done: self.comfort.all_done,
             pieces,
