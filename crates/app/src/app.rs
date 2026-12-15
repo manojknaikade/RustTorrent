@@ -265,6 +265,10 @@ pub struct App {
     quit: bool,
     /// The user agreed to quit.
     quit_ok: bool,
+    /// Whether a new version was installed over this running copy.
+    update: crate::update::Watch,
+    /// Why restarting into the new version did not work.
+    restart_error: Option<String>,
     limits: Option<limits::LimitsDialog>,
     create: Option<crate::make::CreateDialog>,
     extras: crate::comfort::Extras,
@@ -419,6 +423,8 @@ impl App {
             adding: Default::default(),
             quit: false,
             quit_ok: false,
+            update: Default::default(),
+            restart_error: None,
             limits: None,
             create: None,
             extras: Default::default(),
@@ -2686,6 +2692,31 @@ impl App {
                 ui.add_space(4.0);
             });
         }
+        if self.update.replaced() {
+            egui::Panel::top("updated").show(ui, |ui| {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    let text = match &self.restart_error {
+                        Some(e) => format!("Could not restart RustTorrent ({e}). Quit it and open it again."),
+                        None => "A new version of RustTorrent was installed while this one ran. \
+                                 Restart to use it."
+                            .to_owned(),
+                    };
+                    ui.label(RichText::new(text).strong());
+                    #[cfg(unix)]
+                    if self.restart_error.is_none() && ui.button("Restart").clicked() {
+                        match self.update.relaunch_after_exit() {
+                            Ok(()) => {
+                                self.quit_ok = true;
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            Err(e) => self.restart_error = Some(e.to_string()),
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+            });
+        }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("side")
             .resizable(false)
@@ -2744,6 +2775,15 @@ impl eframe::App for App {
         self.extras.logic(ctx, &snap);
         #[cfg(target_os = "macos")]
         crate::menu_bar::logic(ctx, &snap, &self.core);
+        #[cfg(target_os = "macos")]
+        crate::paint_guard::check(ctx);
+        #[cfg(all(target_os = "macos", feature = "shot"))]
+        crate::paint_guard::test_minimize(ctx);
+        // Testing only: draw, and so take the picture, even while the window is covered.
+        #[cfg(feature = "shot")]
+        if std::env::var_os("RUSTTORRENT_SHOT").is_some() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
         #[cfg(target_os = "macos")]
         crate::mac::KEEP_DEFAULT.store(
             snap.settings.comfort.keep_default_app,
