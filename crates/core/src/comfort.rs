@@ -177,13 +177,34 @@ pub struct Finished {
     pub folder: String,
 }
 
-/// Which pieces of one torrent are done, squeezed into at most [`MAP_CELLS`] cells.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Which pieces of one torrent are done, and how many peers have them, squeezed into at
+/// most [`MAP_CELLS`] cells.
+#[derive(Clone, Debug, PartialEq)]
 pub struct PieceMap {
     pub key: String,
     pub pieces: u32,
     /// How much of each cell is done, 0 to 255.
     pub cells: Vec<u8>,
+    /// For each cell, the fewest connected peers that have any one piece in it (capped at
+    /// 255). Empty when the torrent is not running.
+    pub available: Vec<u8>,
+    /// For each cell, whether a piece in it is being downloaded right now. Empty when the
+    /// torrent is not running.
+    pub active: Vec<bool>,
+    /// Copies of the whole torrent among connected peers, as qBittorrent counts them:
+    /// the rarest piece's count, plus the share of pieces seen more often than that.
+    /// None when the torrent is not running.
+    pub copies: Option<f32>,
+    /// Pieces still needed that no connected peer has.
+    pub missing: u32,
+    /// The most peers that have any one piece, to scale the availability colours.
+    pub most: u16,
+}
+
+/// The pieces that fall into cell `c` of `cells`, out of `n`.
+pub fn cell_range(c: usize, n: usize, cells: usize) -> std::ops::Range<usize> {
+    let start = c * n / cells;
+    start..((c + 1) * n / cells).max(start + 1)
 }
 
 /// Squeezes one flag per piece into at most `cells` cells.
@@ -192,11 +213,55 @@ pub fn squeeze(have: &[bool], cells: usize) -> Vec<u8> {
     let cells = cells.min(n);
     (0..cells)
         .map(|c| {
-            let (start, end) = (c * n / cells, ((c + 1) * n / cells).max(c * n / cells + 1));
-            let done = have[start..end].iter().filter(|&&h| h).count();
-            (done * 255 / (end - start)) as u8
+            let r = cell_range(c, n, cells);
+            let done = have[r.clone()].iter().filter(|&&h| h).count();
+            (done * 255 / r.len()) as u8
         })
         .collect()
+}
+
+/// Squeezes one peer count per piece into at most `cells` cells, keeping each cell's
+/// lowest count: a cell is only as available as its rarest piece.
+pub fn squeeze_min(counts: &[u16], cells: usize) -> Vec<u8> {
+    let n = counts.len();
+    let cells = cells.min(n);
+    (0..cells)
+        .map(|c| {
+            counts[cell_range(c, n, cells)]
+                .iter()
+                .copied()
+                .min()
+                .unwrap_or(0)
+                .min(255) as u8
+        })
+        .collect()
+}
+
+/// Marks the cells (of at most `cells`, over `n` pieces) that hold one of `pieces`.
+pub fn squeeze_any(pieces: &[u32], n: usize, cells: usize) -> Vec<bool> {
+    let cells = cells.min(n);
+    let mut out = vec![false; cells];
+    if cells == 0 {
+        return out;
+    }
+    for &p in pieces {
+        let p = p as usize;
+        if p < n {
+            // The last cell that starts at or before p: c * n / cells <= p.
+            out[((p + 1) * cells - 1) / n] = true;
+        }
+    }
+    out
+}
+
+/// Distributed copies, as qBittorrent shows them: the lowest count, plus the share of
+/// pieces with more than that.
+pub fn distributed_copies(counts: &[u16]) -> f32 {
+    let Some(&min) = counts.iter().min() else {
+        return 0.0;
+    };
+    let above = counts.iter().filter(|&&c| c > min).count();
+    min as f32 + above as f32 / counts.len() as f32
 }
 
 /// The piece map of a torrent, if the engine has it (it does once the torrent's details
@@ -206,11 +271,32 @@ pub(crate) fn piece_map(session: &Arc<librqbit::Session>, handle: &librqbit::Man
     let (bits, len) = api
         .api_dump_haves(librqbit::api::TorrentIdOrHash::Hash(handle.info_hash()))
         .ok()?;
-    let have: Vec<bool> = (0..len as usize).map(|i| bits.get(i).is_some_and(|b| *b)).collect();
+    let n = len as usize;
+    let have: Vec<bool> = (0..n).map(|i| bits.get(i).is_some_and(|b| *b)).collect();
+    let live = handle.live();
+    let counts = live.as_ref().map(|l| l.piece_availability()).filter(|c| c.len() == n);
+    let inflight = live.as_ref().map(|l| l.inflight_pieces()).unwrap_or_default();
+    let missing = counts.as_ref().map_or(0, |c| {
+        c.iter().zip(&have).filter(|(&c, &h)| c == 0 && !h).count() as u32
+    });
     Some(PieceMap {
         key: handle.info_hash().as_string(),
         pieces: len,
         cells: squeeze(&have, MAP_CELLS),
+        available: counts.as_deref().map(|c| squeeze_min(c, MAP_CELLS)).unwrap_or_default(),
+        active: if live.is_some() {
+            squeeze_any(&inflight, n, MAP_CELLS)
+        } else {
+            Vec::new()
+        },
+        copies: counts.as_deref().map(distributed_copies),
+        missing,
+        // Capped like `available`, so the strongest colour can be reached.
+        most: counts
+            .as_deref()
+            .and_then(|c| c.iter().copied().max())
+            .unwrap_or(0)
+            .min(255),
     })
 }
 
@@ -487,6 +573,41 @@ mod tests {
         assert_eq!(squeeze(&have, 3), vec![255, 0, 127]);
         assert_eq!(squeeze(&have, 100), vec![255, 255, 0, 0, 255, 0]);
         assert!(squeeze(&[], 10).is_empty());
+    }
+
+    #[test]
+    fn availability_keeps_the_rarest_piece_of_each_cell() {
+        assert_eq!(squeeze_min(&[3, 1, 4, 0, 2, 2], 3), vec![1, 0, 2]);
+        assert_eq!(squeeze_min(&[300, 2], 10), vec![255, 2]);
+        assert!(squeeze_min(&[], 10).is_empty());
+    }
+
+    #[test]
+    fn active_pieces_land_in_their_cell() {
+        for n in [1, 5, 7, 100, 401, 1000] {
+            for cells in [1, 3, 400] {
+                let cells_used = cells.min(n);
+                for p in 0..n {
+                    let marks = squeeze_any(&[p as u32], n, cells);
+                    let c = marks.iter().position(|&m| m).unwrap();
+                    assert!(
+                        cell_range(c, n, cells_used).contains(&p),
+                        "n {n} cells {cells} piece {p}"
+                    );
+                    assert_eq!(marks.iter().filter(|&&m| m).count(), 1);
+                }
+            }
+        }
+        assert_eq!(squeeze_any(&[99], 5, 3), vec![false; 3]);
+        assert!(squeeze_any(&[0], 5, 0).is_empty());
+    }
+
+    #[test]
+    fn distributed_copies_count_like_qbittorrent() {
+        assert_eq!(distributed_copies(&[2, 2, 2, 2]), 2.0);
+        assert_eq!(distributed_copies(&[1, 2, 3, 1]), 1.5);
+        assert_eq!(distributed_copies(&[0, 1]), 0.5);
+        assert_eq!(distributed_copies(&[]), 0.0);
     }
 
     #[test]

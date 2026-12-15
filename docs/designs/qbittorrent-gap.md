@@ -79,7 +79,7 @@ The tables were first written against 0.6. A row now says which release closed i
 | Notification when a download finishes | Has it (0.10) | Not seen working: macOS refused permission to the locally signed app on the test Mac |
 | Keep the Mac awake while transferring | Has it (0.10) | Not confirmed by measurement |
 | Speed graph | Has it (0.10) |  |
-| Piece map and availability bar | Partly (0.10) | Piece map; engine lacks per-piece availability |
+| Piece map and availability bar | Yes (0.15.2) | Piece map with pieces downloading now, availability bar and distributed copies |
 | All-time statistics | Has it (0.10) |  |
 | Log viewer in the app | Has it (0.10) |  |
 | Run a program when a download finishes | Has it (0.10) | Run directly, not through a shell |
@@ -120,7 +120,7 @@ The six releases planned here were built together and published as one, 0.12.0.
 - Binding the remote-control page to the chosen network interface (0.9).
 - The remote page cannot see or set slow mode, the seeding limits or the queue limits. Built later, after 0.13.4.
 
-**The engine checks failed for these**, so they are not built and are not faked: upload slots, a peer-exchange switch, adding a peer by hand, per-piece availability.
+**The engine checks failed for these**, so they are not built and are not faked: upload slots, a peer-exchange switch, adding a peer by hand. (Per-piece availability was added to the patched engine in 0.15.2.)
 
 **Still needs an engine change.** A switch for in-order download, tracker editing, renaming, encryption setting, web seeds, BitTorrent v2, super seeding, and the list above. The route is to propose each change to librqbit, or to keep a patched copy. Recheck, reannounce, per-torrent limits and file priorities are now in a patched copy (manojknaikade/rqbit), offered upstream. The in-order switch needs a large change to the engine's piece picker and is left for later.
 
