@@ -16,7 +16,10 @@ mod make;
 mod menu_bar;
 mod network;
 #[cfg(target_os = "macos")]
+mod paint_guard;
+#[cfg(target_os = "macos")]
 mod scripting;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -130,6 +133,8 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             let _ = CTX.set(ctx.clone());
+            #[cfg(target_os = "macos")]
+            paint_guard::remember(cc);
             let core = rusttorrent_core::Core::start(data_dir, move || ctx.request_repaint());
             #[cfg(target_os = "macos")]
             scripting::connect(core.remote());
