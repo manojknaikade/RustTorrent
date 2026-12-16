@@ -1,8 +1,7 @@
 //! The Network part of the Settings dialog, and the menu that bans a peer.
 //!
-//! The Settings dialog shows one line about the network and a button that opens these
-//! settings in a window of their own, as they do not fit in it. They are saved with the
-//! rest of the settings. Every change is applied by the core starting a new engine session.
+//! They are a page of the Settings window and are saved with the rest of the settings.
+//! Every change is applied by the core starting a new engine session.
 use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};
@@ -19,8 +18,6 @@ pub struct Form {
     proxy: ProxySettings,
     blocklist: Option<PathBuf>,
     banned: Vec<String>,
-    /// The network window is open.
-    open: bool,
 }
 
 impl Form {
@@ -36,11 +33,6 @@ impl Form {
             proxy: s.proxy.clone(),
             blocklist: s.blocklist.clone(),
             banned: s.banned.clone(),
-            // Testing only: screenshots of the network window.
-            #[cfg(feature = "shot")]
-            open: std::env::var_os("RUSTTORRENT_SHOT_NETWORK").is_some(),
-            #[cfg(not(feature = "shot"))]
-            open: false,
         }
     }
 
@@ -71,8 +63,8 @@ fn note(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).small().weak());
 }
 
-/// One line about the network in the Settings dialog, and the network window when open.
-pub fn section(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remote_on: bool, snap: &Snapshot) {
+/// The Network page of the Settings window, below the interface chosen on it.
+pub fn page(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remote_on: bool, snap: &Snapshot) {
     if interface.is_some() && remote_on {
         note(
             ui,
@@ -80,73 +72,11 @@ pub fn section(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remo
              network can still open it while torrents use the VPN.",
         );
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.label("Network");
-        if ui.button("Change…").clicked() {
-            form.open = true;
-        }
-        ui.add(egui::Label::new(RichText::new(summary(form, snap)).weak()).truncate());
-    });
     if let Some(problem) = form.problem(interface) {
         ui.label(RichText::new(problem).small().color(ui.visuals().error_fg_color));
     }
-    if form.open {
-        let ctx = ui.ctx().clone();
-        let tall = (ctx.content_rect().height() - 140.0).max(200.0);
-        let response = egui::Modal::new(egui::Id::unique("network")).show(&ctx, |ui| {
-            ui.set_width(480.0);
-            ui.heading("Network");
-            ui.add_space(4.0);
-            egui::ScrollArea::vertical()
-                .max_height(tall)
-                .show(ui, |ui| body(ui, form, snap));
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(RichText::new("Done").strong()).clicked() {
-                    form.open = false;
-                }
-                note(ui, "Saved with the other settings.");
-            });
-        });
-        if response.should_close() {
-            form.open = false;
-        }
-    }
-}
-
-/// The settings in a few words, as they are in the form.
-fn summary(form: &Form, snap: &Snapshot) -> String {
-    let mut parts = vec![match (form.fixed_port, snap.network.port) {
-        (true, _) => format!("port {}", form.port),
-        (false, Some(port)) => format!("port {port} (any)"),
-        (false, None) => "any port".to_owned(),
-    }];
-    if form.proxy.enabled {
-        parts.push("proxy on".into());
-    } else if form.utp {
-        parts.push("uTP on".into());
-    }
-    if form.blocklist.is_some() {
-        parts.push("block list on".into());
-    }
-    if !form.banned.is_empty() {
-        parts.push(format!("{} banned", form.banned.len()));
-    }
-    let off: Vec<&str> = [
-        (form.upnp, "UPnP"),
-        (form.natpmp, "NAT-PMP"),
-        (form.dht, "DHT"),
-        (form.local_discovery, "local peers"),
-    ]
-    .into_iter()
-    .filter(|(on, _)| !on)
-    .map(|(_, name)| name)
-    .collect();
-    if !off.is_empty() {
-        parts.push(format!("{} off", off.join(", ")));
-    }
-    parts.join(" · ")
+    ui.add_space(8.0);
+    body(ui, form, snap);
 }
 
 fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {

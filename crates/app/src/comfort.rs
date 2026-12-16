@@ -191,8 +191,6 @@ impl Extras {
         let open = [
             (POWER_ID, self.power_error.is_some()),
             (COUNTDOWN_ID, self.countdown.is_some()),
-            (STATS_ID, self.stats),
-            (LOG_ID, self.log.is_some()),
         ];
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape))
             && ctx.memory(|m| m.top_modal_layer().is_none())
@@ -213,92 +211,97 @@ impl Extras {
             match top {
                 Some(id) if id == egui::Id::unique(POWER_ID) => self.power_error = None,
                 Some(id) if id == egui::Id::unique(COUNTDOWN_ID) => self.countdown = None,
-                Some(id) if id == egui::Id::unique(STATS_ID) => self.stats = false,
-                Some(id) if id == egui::Id::unique(LOG_ID) => self.log = None,
                 _ => {}
             }
         }
         self.power_window(ctx);
         let mut open_log = false;
-        let mut stats = self.stats;
-        egui::Window::new("Statistics")
-            .id(egui::Id::unique(STATS_ID))
-            .open(&mut stats)
-            .resizable(false)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                ui.label(RichText::new("Speed over the last 5 minutes").weak());
-                speed_graph(ui, &snap.speeds, Vec2::new(440.0, 140.0), true);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("↓ download").color(ink(DOWN)));
-                    ui.label(RichText::new("↑ upload").color(ink(UP)));
-                    ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
-                });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Since RustTorrent was started this time").weak());
-                egui::Grid::new("this_run")
-                    .num_columns(2)
-                    .spacing([24.0, 4.0])
-                    .show(ui, |ui| {
-                        let (d, u) = snap.run_peak;
-                        for (k, v, c) in [("Peak download", d, DOWN), ("Peak upload", u, UP)] {
-                            ui.label(RichText::new(k).weak());
-                            ui.label(RichText::new(format::speed(v)).color(ink(c)));
-                            ui.end_row();
-                        }
+        // The statistics and the log are windows of their own (Esc or the close button
+        // shuts them), so they can be moved anywhere.
+        let mut close_stats = false;
+        if self.stats {
+            let ((), close) = crate::window::show(
+                ctx,
+                STATS_ID,
+                "Statistics",
+                [[480.0, 450.0], [480.0, 420.0]],
+                true,
+                |ui| {
+                    ui.label(RichText::new("Speed over the last 5 minutes").weak());
+                    speed_graph(ui, &snap.speeds, Vec2::new(440.0, 140.0), true);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("↓ download").color(ink(DOWN)));
+                        ui.label(RichText::new("↑ upload").color(ink(UP)));
+                        ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
                     });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Since RustTorrent was first started").weak());
-                let a = &snap.all_time;
-                let running = a.running_secs + now().saturating_sub(snap.running_since);
-                egui::Grid::new("all_time")
-                    .num_columns(2)
-                    .spacing([24.0, 4.0])
-                    .show(ui, |ui| {
-                        let peak = |bps: u64, at: u64| {
-                            if bps == 0 {
-                                "–".to_owned()
-                            } else {
-                                format!("{}  ({})", format::speed(bps), rusttorrent_core::make::date_text(at))
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Since RustTorrent was started this time").weak());
+                    egui::Grid::new("this_run")
+                        .num_columns(2)
+                        .spacing([24.0, 4.0])
+                        .show(ui, |ui| {
+                            let (d, u) = snap.run_peak;
+                            for (k, v, c) in [("Peak download", d, DOWN), ("Peak upload", u, UP)] {
+                                ui.label(RichText::new(k).weak());
+                                ui.label(RichText::new(format::speed(v)).color(ink(c)));
+                                ui.end_row();
                             }
-                        };
-                        for (k, v, c) in [
-                            ("Downloaded", format::bytes(a.downloaded), None),
-                            ("Uploaded", format::bytes(a.uploaded), None),
-                            ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
-                            ("Peak download", peak(a.peak_down, a.peak_down_at), Some(DOWN)),
-                            ("Peak upload", peak(a.peak_up, a.peak_up_at), Some(UP)),
-                            ("Time running", format::duration(running), None),
-                        ] {
-                            ui.label(RichText::new(k).weak());
-                            ui.label(match c {
-                                Some(c) => RichText::new(v).color(ink(c)),
-                                None => RichText::new(v),
-                            });
-                            ui.end_row();
-                        }
-                    });
-                ui.add_space(6.0);
-                if ui.button("Show log…").clicked() {
-                    open_log = true;
-                }
-                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-            });
-        self.stats = stats;
+                        });
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Since RustTorrent was first started").weak());
+                    let a = &snap.all_time;
+                    let running = a.running_secs + now().saturating_sub(snap.running_since);
+                    egui::Grid::new("all_time")
+                        .num_columns(2)
+                        .spacing([24.0, 4.0])
+                        .show(ui, |ui| {
+                            let peak = |bps: u64, at: u64| {
+                                if bps == 0 {
+                                    "–".to_owned()
+                                } else {
+                                    format!("{}  ({})", format::speed(bps), rusttorrent_core::make::date_text(at))
+                                }
+                            };
+                            for (k, v, c) in [
+                                ("Downloaded", format::bytes(a.downloaded), None),
+                                ("Uploaded", format::bytes(a.uploaded), None),
+                                ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
+                                ("Peak download", peak(a.peak_down, a.peak_down_at), Some(DOWN)),
+                                ("Peak upload", peak(a.peak_up, a.peak_up_at), Some(UP)),
+                                ("Time running", format::duration(running), None),
+                            ] {
+                                ui.label(RichText::new(k).weak());
+                                ui.label(match c {
+                                    Some(c) => RichText::new(v).color(ink(c)),
+                                    None => RichText::new(v),
+                                });
+                                ui.end_row();
+                            }
+                        });
+                    ui.add_space(6.0);
+                    if ui.button("Show log…").clicked() {
+                        open_log = true;
+                    }
+                },
+            );
+            close_stats = close;
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        if close_stats {
+            self.stats = false;
+            crate::window::forget(ctx, STATS_ID);
+        }
         if open_log {
             self.open_log();
         }
 
         if let Some(log) = &mut self.log {
-            let mut open = true;
-            egui::Window::new("Log")
-                .id(egui::Id::unique(LOG_ID))
-                .open(&mut open)
-                .default_size([680.0, 420.0])
-                .collapsible(false)
-                .show(ctx, |ui| log.ui(ui));
-            if !open {
+            let ((), close) = crate::window::show(ctx, LOG_ID, "Log", [[680.0, 420.0], [360.0, 220.0]], true, |ui| {
+                log.ui(ui)
+            });
+            if close {
                 self.log = None;
+                crate::window::forget(ctx, LOG_ID);
             }
         }
     }
@@ -774,9 +777,8 @@ pub fn columns_menu(ui: &mut egui::Ui, hidden: &[String]) -> Option<Vec<String>>
     out
 }
 
-/// The part of the Settings window for this module. Returns true to open the statistics
-/// (first) or the log (second).
-pub fn settings_section(ui: &mut egui::Ui, c: &mut ComfortSettings) -> (bool, bool) {
+/// The "When downloads finish" page of the Settings window.
+pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
     ui.label(RichText::new("When a download finishes").weak());
     if cfg!(target_os = "macos") {
         ui.checkbox(&mut c.notify_finished, "Show a notification");
@@ -801,8 +803,9 @@ pub fn settings_section(ui: &mut egui::Ui, c: &mut ComfortSettings) -> (bool, bo
             .small()
             .weak(),
     );
-    ui.horizontal(|ui| {
-        ui.label("When all downloads finish");
+    ui.add_space(10.0);
+    ui.label(RichText::new("When all downloads finish").weak());
+    ui.vertical(|ui| {
         ui.radio_value(&mut c.when_all_done, WhenAllDone::Nothing, "Do nothing");
         ui.radio_value(&mut c.when_all_done, WhenAllDone::Quit, "Quit RustTorrent");
         let computer = if cfg!(target_os = "macos") {
@@ -828,24 +831,22 @@ pub fn settings_section(ui: &mut egui::Ui, c: &mut ComfortSettings) -> (bool, bo
                 .weak(),
         );
     }
-    ui.add_space(6.0);
+}
+
+/// The look and the system part of the "Appearance and system" page of the Settings window.
+pub fn system_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
     if cfg!(target_os = "macos") {
         ui.checkbox(&mut c.keep_awake, "Keep the Mac awake while downloading or uploading");
         ui.checkbox(&mut c.menu_bar, "Show in the menu bar")
             .on_hover_text("Closing the window then keeps RustTorrent running in the menu bar, without a Dock icon.");
     }
+    ui.add_space(10.0);
+    ui.label(RichText::new("Look").weak());
     ui.horizontal(|ui| {
-        ui.label("Look");
         ui.radio_value(&mut c.theme, Theme::System, "Same as the system");
         ui.radio_value(&mut c.theme, Theme::Dark, "Dark");
         ui.radio_value(&mut c.theme, Theme::Light, "Light");
     });
-    let mut open = (false, false);
-    ui.horizontal(|ui| {
-        open.0 = ui.button("Statistics…").clicked();
-        open.1 = ui.button("Show log…").clicked();
-    });
-    open
 }
 
 /// `RUSTTORRENT_SHOT_THEME=light|dark` picks the theme for a test picture.

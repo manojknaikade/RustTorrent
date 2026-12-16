@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
-use rusttorrent_core::store::WatchFolder;
-use rusttorrent_core::{
-    format, import, manage, Command, Core, Feed, HoldReason, Move, Priority, Schedule, Snapshot, State, TorrentView,
-};
+use rusttorrent_core::{format, manage, Command, Core, Feed, HoldReason, Move, Priority, Snapshot, State, TorrentView};
 
 mod limits;
+mod settings;
+
+use settings::SettingsDialog;
 
 fn color(state: State) -> Color32 {
     crate::comfort::ink(match state {
@@ -96,37 +96,6 @@ struct RemoveDialog {
     delete_files: bool,
 }
 
-struct SettingsDialog {
-    down_kib: u32,
-    up_kib: u32,
-    max_downloads: u32,
-    ratio_on: bool,
-    /// The ratio itself (1.5), not the percent the core stores.
-    ratio: f32,
-    schedule: Schedule,
-    /// Watch folders, each with its category ("" for none).
-    watch_dirs: Vec<(std::path::PathBuf, String)>,
-    /// The one network interface to use, or `None` for any.
-    interface: Option<String>,
-    remote_on: bool,
-    remote_port: u16,
-    remote_lan: bool,
-    /// A new password for remote control. Empty keeps the one already set.
-    remote_password: String,
-    /// The apps macOS opens magnet links and `.torrent` files with.
-    #[cfg(target_os = "macos")]
-    handlers: crate::mac::Handlers,
-    /// Why making RustTorrent their default failed, if it did.
-    #[cfg(target_os = "macos")]
-    default_app_problem: Option<String>,
-    ask_before_add: bool,
-    /// Pause downloads when less than this many MiB is free. 0 is off.
-    keep_free_mib: u64,
-    network: crate::network::Form,
-    comfort: rusttorrent_core::ComfortSettings,
-    remote_https: bool,
-}
-
 /// Asks for the name of a new category or tag for some torrents.
 struct NameDialog {
     keys: Vec<String>,
@@ -168,63 +137,8 @@ fn names_in_use(snap: &Snapshot) -> (Vec<String>, Vec<String>) {
     (categories, tags)
 }
 
-impl SettingsDialog {
-    fn of(s: &rusttorrent_core::Settings) -> Self {
-        Self {
-            down_kib: s.down_limit_kib,
-            up_kib: s.up_limit_kib,
-            max_downloads: s.max_downloads,
-            ratio_on: s.ratio_limit_pct > 0,
-            ratio: if s.ratio_limit_pct > 0 {
-                s.ratio_limit_pct as f32 / 100.0
-            } else {
-                1.0
-            },
-            schedule: s.schedule,
-            watch_dirs: (s.watch_dirs.iter())
-                .map(|w| (w.dir.clone(), w.category.clone().unwrap_or_default()))
-                .collect(),
-            interface: s.bind_interface.clone(),
-            remote_on: s.remote.enabled,
-            remote_port: s.remote.port,
-            remote_lan: s.remote.lan,
-            remote_password: String::new(),
-            #[cfg(target_os = "macos")]
-            handlers: crate::mac::handlers(),
-            #[cfg(target_os = "macos")]
-            default_app_problem: None,
-            ask_before_add: s.ask_before_add,
-            keep_free_mib: s.keep_free_mib,
-            network: crate::network::Form::of(&s.network),
-            comfort: s.comfort.clone(),
-            remote_https: s.remote.https,
-        }
-    }
-}
-
-const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
 fn clock_text(min: u16) -> String {
     format!("{:02}:{:02}", min / 60, min % 60)
-}
-
-/// Hour and minute boxes for a time kept as minutes after midnight.
-fn time_edit(ui: &mut egui::Ui, min: &mut u16) {
-    let (mut h, mut m) = (*min / 60, *min % 60);
-    ui.add(
-        egui::DragValue::new(&mut h)
-            .range(0..=23)
-            .speed(0.1)
-            .custom_formatter(|v, _| format!("{v:02}")),
-    );
-    ui.label(":");
-    ui.add(
-        egui::DragValue::new(&mut m)
-            .range(0..=59)
-            .speed(0.2)
-            .custom_formatter(|v, _| format!("{v:02}")),
-    );
-    *min = h * 60 + m;
 }
 
 fn ratio_limit_text(pct: u32) -> String {
@@ -564,8 +478,7 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Settings").clicked() {
-                    let s = &self.snap.settings;
-                    self.settings = Some(SettingsDialog::of(s));
+                    self.open_settings(ui.ctx());
                 }
                 let failing = self.snap.feeds.iter().any(|f| f.feed.enabled && f.error.is_some());
                 let feeds = if failing {
@@ -1554,6 +1467,14 @@ impl App {
         }
     }
 
+    /// Opens the Settings window, or brings it to the front when it is open already.
+    fn open_settings(&mut self, ctx: &egui::Context) {
+        match self.settings {
+            Some(_) => settings::focus(ctx),
+            None => self.settings = Some(SettingsDialog::of(&self.snap.settings)),
+        }
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
         let mut texts: Vec<String> = Vec::new();
         if let Some(dialog) = &mut self.create {
@@ -1692,467 +1613,17 @@ impl App {
             }
         }
 
-        let (mut open_stats, mut open_log) = (false, false);
         if let Some(dialog) = &mut self.settings {
-            let (mut close, mut save) = (false, false);
-            let core = &self.core;
-            let snap = &self.snap;
-            // The body scrolls so the heading and the buttons stay on screen in a short window.
-            let tall = (ctx.content_rect().height() - 140.0).max(200.0);
-            let response = egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
-                ui.set_width(460.0);
-                ui.heading("Settings");
-                ui.add_space(6.0);
-                let problem = egui::ScrollArea::vertical().max_height(tall).show(ui, |ui| {
-                ui.label(RichText::new("New torrents are saved to").weak());
-                ui.horizontal(|ui| {
-                    let start = &snap.settings.download_dir;
-                    if let Some(dir) = crate::folders::button(ui, "Change", &snap.settings.recent_dirs, start) {
-                        core.send(Command::SetDownloadDir(dir));
-                    }
-                    ui.add(egui::Label::new(snap.settings.download_dir.display().to_string()).truncate());
-                });
-                ui.label(RichText::new("Unfinished downloads are kept in").weak())
-                    .on_hover_text("Each torrent is moved to its own folder once it finishes.");
-                ui.horizontal(|ui| {
-                    let incomplete = snap.settings.incomplete_dir.as_ref();
-                    let start = incomplete.unwrap_or(&snap.settings.download_dir);
-                    if let Some(dir) = crate::folders::button(ui, "Change", &snap.settings.recent_dirs, start) {
-                        core.send(Command::SetIncompleteDir(Some(dir)));
-                    }
-                    match incomplete {
-                        Some(dir) => {
-                            if ui.button("Clear").clicked() {
-                                core.send(Command::SetIncompleteDir(None));
-                            }
-                            ui.add(egui::Label::new(dir.display().to_string()).truncate());
-                        }
-                        None => {
-                            ui.label(RichText::new("The same folder").weak());
-                        }
-                    }
-                });
-                ui.checkbox(
-                    &mut dialog.ask_before_add,
-                    "Ask where to save and which files to download when adding",
-                )
-                .on_hover_text("Torrents from the watch folder, feeds and the remote page are added without asking.");
-                ui.horizontal(|ui| {
-                    let mut on = dialog.keep_free_mib > 0;
-                    if ui
-                        .checkbox(&mut on, "Pause downloads when the disk has less than")
-                        .on_hover_text("Checked every 10 seconds. Resume them by hand once there is room.")
-                        .changed()
-                    {
-                        dialog.keep_free_mib = if on { 1024 } else { 0 };
-                    }
-                    let mut gib = dialog.keep_free_mib as f64 / 1024.0;
-                    let drag = egui::DragValue::new(&mut gib).range(0.1..=1000.0).speed(0.1).suffix(" GB").max_decimals(1);
-                    if ui.add_enabled(on, drag).changed() {
-                        dialog.keep_free_mib = ((gib * 1024.0).round() as u64).max(1);
-                    }
-                    ui.label("free");
-                });
-                egui::CollapsingHeader::new("Folder per category")
-                    .id_salt("category-dirs")
-                    .show(ui, |ui| {
-                        let mut names = names_in_use(snap).0;
-                        for name in snap.settings.category_dirs.keys() {
-                            if !names.contains(name) {
-                                names.push(name.clone());
-                            }
-                        }
-                        if names.is_empty() {
-                            ui.label(RichText::new("No categories yet.").weak());
-                        }
-                        egui::Grid::new("category-dirs-grid")
-                            .num_columns(3)
-                            .spacing([12.0, 4.0])
-                            .show(ui, |ui| {
-                                for name in names {
-                                    let dir = snap.settings.category_dirs.get(&name);
-                                    ui.label(&name);
-                                    let text = match dir {
-                                        Some(dir) => RichText::new(dir.display().to_string()),
-                                        None => RichText::new("The folder above").weak(),
-                                    };
-                                    ui.add(egui::Label::new(text).truncate());
-                                    ui.horizontal(|ui| {
-                                        let start = dir.unwrap_or(&snap.settings.download_dir);
-                                        let recent = &snap.settings.recent_dirs;
-                                        if let Some(dir) = crate::folders::button(ui, "Change", recent, start) {
-                                            core.send(Command::SetCategoryDir {
-                                                category: name.clone(),
-                                                dir: Some(dir),
-                                            });
-                                        }
-                                        if dir.is_some() && ui.button("Clear").clicked() {
-                                            core.send(Command::SetCategoryDir {
-                                                category: name.clone(),
-                                                dir: None,
-                                            });
-                                        }
-                                    });
-                                    ui.end_row();
-                                }
-                            });
-                        ui.label(
-                            RichText::new(
-                                "Used when a torrent is added, and when a torrent is put in the category: its data moves there. Changing a folder here does not move torrents already in the category.",
-                            )
-                            .small()
-                            .weak(),
-                        );
-                    });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Speed limits in KiB/s. 0 means no limit.").weak());
-                egui::Grid::new("limits")
-                    .num_columns(2)
-                    .spacing([12.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label("Download");
-                        ui.add(
-                            egui::DragValue::new(&mut dialog.down_kib)
-                                .range(0..=4_000_000)
-                                .speed(10),
-                        );
-                        ui.end_row();
-                        ui.label("Upload");
-                        ui.add(egui::DragValue::new(&mut dialog.up_kib).range(0..=4_000_000).speed(10));
-                        ui.end_row();
-                    });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Queue and seeding").weak());
-                egui::Grid::new("rules")
-                    .num_columns(2)
-                    .spacing([12.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label("Downloads at once");
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::DragValue::new(&mut dialog.max_downloads)
-                                    .range(0..=100)
-                                    .speed(0.1),
-                            );
-                            ui.label(RichText::new("0 means no limit").weak());
-                        });
-                        ui.end_row();
-                        ui.checkbox(&mut dialog.ratio_on, "Stop seeding at ratio");
-                        ui.add_enabled(
-                            dialog.ratio_on,
-                            egui::DragValue::new(&mut dialog.ratio)
-                                .range(0.1..=100.0)
-                                .speed(0.05)
-                                .fixed_decimals(2),
-                        );
-                        ui.end_row();
-                    });
-                ui.add_space(8.0);
-                let sch = &mut dialog.schedule;
-                ui.checkbox(&mut sch.enabled, "Transfer only at these times");
-                ui.add_enabled_ui(sch.enabled, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("From");
-                        time_edit(ui, &mut sch.start_min);
-                        ui.label("to");
-                        time_edit(ui, &mut sch.end_min);
-                        if sch.start_min > sch.end_min {
-                            ui.label(RichText::new("the next day").weak());
-                        } else if sch.start_min == sch.end_min {
-                            ui.label(RichText::new("the whole day").weak());
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Starting on");
-                        for (i, day) in DAYS.iter().enumerate() {
-                            let bit = 1u8 << i;
-                            if ui.selectable_label(sch.days & bit != 0, *day).clicked() {
-                                sch.days ^= bit;
-                            }
-                        }
-                    });
-                });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Add .torrent files put in these folders").weak());
-                let mut gone = None;
-                for (i, (dir, category)) in dialog.watch_dirs.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        let stop = ui.small_button("✕").on_hover_text("Stop watching this folder");
-                        crate::comfort::name(&stop, egui::Role::Button, "Stop watching this folder");
-                        if stop.clicked() {
-                            gone = Some(i);
-                        }
-                        ui.add(
-                            egui::TextEdit::singleline(category)
-                                .hint_text("no category")
-                                .desired_width(90.0),
-                        )
-                        .on_hover_text("The category the torrents from this folder get");
-                        ui.add(egui::Label::new(dir.display().to_string()).truncate());
-                    });
-                }
-                if let Some(i) = gone {
-                    dialog.watch_dirs.remove(i);
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("Add folder…").clicked() {
-                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                            if !dialog.watch_dirs.iter().any(|(d, _)| *d == dir) {
-                                dialog.watch_dirs.push((dir, String::new()));
-                            }
-                        }
-                    }
-                    ui.label(
-                        RichText::new("A file that has been added is renamed to end in “.added”.")
-                            .small()
-                            .weak(),
-                    );
-                });
-                ui.add_space(8.0);
-                ui.label(RichText::new("Take over the torrents of another app").weak()).on_hover_text(
-                    "Quit the other app first. Its data stays where it is and is checked before \
-                     RustTorrent goes on. Its own list is not changed.",
-                );
-                ui.horizontal(|ui| {
-                    for client in [import::Client::Transmission, import::Client::QBittorrent] {
-                        if ui.button(format!("Import from {}…", client.name())).clicked() {
-                            let mut pick = rfd::FileDialog::new().set_title(match client {
-                                import::Client::Transmission => "Choose Transmission's folder",
-                                import::Client::QBittorrent => "Choose qBittorrent's BT_backup folder",
-                            });
-                            if let Some(dir) = client.default_dir().filter(|d| d.is_dir()) {
-                                pick = pick.set_directory(dir);
-                            }
-                            if let Some(dir) = pick.pick_folder() {
-                                core.send(Command::Import(client, dir));
-                            }
-                        }
-                    }
-                });
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label("Network interface");
-                    let label = |name: &str| match snap.interfaces.iter().find(|i| i.name == name) {
-                        Some(i) => format!("{name}  ({})", i.addrs.join(", ")),
-                        None => format!("{name}  (not connected)"),
-                    };
-                    let shown = match &dialog.interface {
-                        Some(name) => label(name),
-                        None => "Any".to_owned(),
-                    };
-                    egui::ComboBox::from_id_salt("interface")
-                        .selected_text(shown)
-                        .width(260.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut dialog.interface, None, "Any");
-                            let mut names: Vec<String> = snap.interfaces.iter().map(|i| i.name.clone()).collect();
-                            if let Some(chosen) = &snap.settings.bind_interface {
-                                if !names.contains(chosen) {
-                                    names.push(chosen.clone());
-                                }
-                            }
-                            for name in names {
-                                let text = label(&name);
-                                ui.selectable_value(&mut dialog.interface, Some(name), text);
-                            }
-                        });
-                });
-                ui.label(
-                    RichText::new(
-                        "For a VPN: choose its interface and nothing is sent or received any other way. \
-                         While that interface is not connected, all traffic is blocked.",
-                    )
-                    .small()
-                    .weak(),
-                );
-                ui.add_space(8.0);
-                ui.checkbox(&mut dialog.remote_on, "Remote control from a browser");
-                let has_password = snap.settings.remote.has_password();
-                ui.add_enabled_ui(dialog.remote_on, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Port");
-                        ui.add(egui::DragValue::new(&mut dialog.remote_port).range(1024..=65535));
-                        ui.checkbox(&mut dialog.remote_lan, "Allow other devices on my network");
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(if has_password { "New password" } else { "Password" });
-                        ui.add(
-                            egui::TextEdit::singleline(&mut dialog.remote_password)
-                                .password(true)
-                                .desired_width(200.0)
-                                .hint_text(if has_password {
-                                    "unchanged"
-                                } else {
-                                    "at least 8 characters"
-                                }),
-                        );
-                    });
-                    ui.checkbox(&mut dialog.remote_https, "Use HTTPS");
-                });
-                let typed = dialog.remote_password.chars().count();
-                let problem = if typed > 0 && typed < rusttorrent_core::remote::MIN_PASSWORD {
-                    Some("The password needs at least 8 characters.")
-                } else if dialog.remote_on && !has_password && typed == 0 {
-                    Some("Remote control needs a password.")
-                } else {
-                    None
-                };
-                let red = ui.visuals().error_fg_color;
-                if let Some(problem) = problem {
-                    ui.label(RichText::new(problem).small().color(red));
-                } else if let Some(error) = &snap.remote_error {
-                    ui.label(RichText::new(error).small().color(red));
-                } else if snap.remote_on {
-                    let port = snap.settings.remote.port;
-                    let scheme = if snap.settings.remote.https { "https" } else { "http" };
-                    let mut text = format!("On now. On this computer: {scheme}://localhost:{port}");
-                    if snap.settings.remote.lan {
-                        let other = snap
-                            .interfaces
-                            .iter()
-                            .flat_map(|i| &i.addrs)
-                            .find(|a| a.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_loopback()));
-                        if let Some(addr) = other {
-                            text.push_str(&format!("   From a phone: {scheme}://{addr}:{port}"));
-                        }
-                    }
-                    ui.label(RichText::new(text).small());
-                    if let Some(fingerprint) = &snap.remote_fingerprint {
-                        ui.label(RichText::new(format!("Certificate fingerprint (SHA-256): {fingerprint}")).small());
-                    }
-                }
-                ui.label(
-                    RichText::new(if dialog.remote_https {
-                        "The page can add torrents (also from a .torrent file), pause, resume and remove \
-                         them, choose their files and category, and set speed limits. With HTTPS it is \
-                         encrypted, but the certificate is made by this app, so the browser warns the \
-                         first time. Go on only if the fingerprint it shows matches the one here."
-                    } else {
-                        "The page can add torrents (also from a .torrent file), pause, resume and remove \
-                         them, choose their files and category, and set speed limits. Without HTTPS it is \
-                         not encrypted: allow other devices only on a network you trust."
-                    })
-                    .small()
-                    .weak(),
-                );
-                crate::network::section(
-                    ui,
-                    &mut dialog.network,
-                    dialog.interface.as_deref(),
-                    dialog.remote_on,
-                    snap,
-                );
-                let problem = problem.or(dialog.network.problem(dialog.interface.as_deref()));
-                #[cfg(target_os = "macos")]
-                {
-                    ui.add_space(8.0);
-                    ui.separator();
-                    let ours = dialog.handlers.ours();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(dialog.handlers.describe());
-                        if !ours && ui.button("Open them in RustTorrent").clicked() {
-                            dialog.default_app_problem = crate::mac::make_default().err();
-                            dialog.handlers = crate::mac::handlers();
-                        }
-                    });
-                    if let Some(problem) = &dialog.default_app_problem {
-                        ui.colored_label(ui.visuals().warn_fg_color, problem);
-                    }
-                    ui.checkbox(
-                        &mut dialog.comfort.keep_default_app,
-                        "Keep it that way: take them back when another app, such as qBittorrent, makes itself the default",
-                    );
-                }
-                ui.add_space(8.0);
-                ui.separator();
-                // Folded so the dialog still fits on a small screen.
-                egui::CollapsingHeader::new("Finished downloads, look and statistics")
-                    .default_open(crate::comfort::shot_theme().is_some())
-                    .show(ui, |ui| {
-                        (open_stats, open_log) = crate::comfort::settings_section(ui, &mut dialog.comfort);
-                    });
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new(format!("RustTorrent {}", rusttorrent_core::VERSION))
-                        .small()
-                        .weak(),
-                );
-                problem
-                }).inner;
-                ui.add_space(4.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let button = egui::Button::new(RichText::new("Save").strong());
-                    if ui.add_enabled(problem.is_none(), button).clicked() {
-                        save = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            });
-            if save {
-                core.send(Command::SetLimits {
-                    down_kib: dialog.down_kib,
-                    up_kib: dialog.up_kib,
-                });
-                core.send(Command::SetRules {
-                    max_downloads: dialog.max_downloads,
-                    ratio_limit_pct: if dialog.ratio_on {
-                        (dialog.ratio * 100.0).round() as u32
-                    } else {
-                        0
-                    },
-                    schedule: dialog.schedule,
-                });
-                let watch: Vec<WatchFolder> = (dialog.watch_dirs.iter())
-                    .map(|(dir, category)| WatchFolder {
-                        dir: dir.clone(),
-                        category: Some(category.trim().to_owned()).filter(|c| !c.is_empty()),
-                    })
-                    .collect();
-                if watch != snap.settings.watch_dirs {
-                    core.send(Command::SetWatchDirs(watch));
-                }
-                if dialog.interface != snap.settings.bind_interface {
-                    core.send(Command::SetInterface(dialog.interface.clone()));
-                }
-                let remote = &snap.settings.remote;
-                let password = Some(std::mem::take(&mut dialog.remote_password)).filter(|p| !p.is_empty());
-                if password.is_some()
-                    || (dialog.remote_on, dialog.remote_port, dialog.remote_lan)
-                        != (remote.enabled, remote.port, remote.lan)
-                {
-                    core.send(Command::SetRemote {
-                        enabled: dialog.remote_on,
-                        port: dialog.remote_port,
-                        lan: dialog.remote_lan,
-                        password,
-                    });
-                }
-                if dialog.ask_before_add != snap.settings.ask_before_add {
-                    core.send(Command::SetAskBeforeAdd(dialog.ask_before_add));
-                }
-                if dialog.keep_free_mib != snap.settings.keep_free_mib {
-                    core.send(Command::SetKeepFree(dialog.keep_free_mib));
-                }
-                crate::network::save(core, &dialog.network, snap);
-                if dialog.comfort != snap.settings.comfort {
-                    core.send(Command::SetComfort(dialog.comfort.clone()));
-                }
-                if dialog.remote_https != remote.https {
-                    core.send(Command::SetRemoteHttps(dialog.remote_https));
-                }
-                close = true;
-            }
-            if close || response.should_close() || open_stats || open_log {
+            let out = settings::show(dialog, ctx, &self.core, &self.snap);
+            if out.close {
                 self.settings = None;
             }
-        }
-        if open_stats {
-            self.extras.stats = true;
-        }
-        if open_log {
-            self.extras.open_log();
+            if out.open_stats {
+                self.extras.stats = true;
+            }
+            if out.open_log {
+                self.extras.open_log();
+            }
         }
         self.extras.windows(ctx, &self.snap);
 
@@ -2714,7 +2185,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(why).strong().color(color(State::Blocked)));
                     if ui.button("Settings…").clicked() {
-                        self.settings = Some(SettingsDialog::of(&self.snap.settings));
+                        self.open_settings(ui.ctx());
                     }
                 });
                 ui.add_space(4.0);
@@ -2818,6 +2289,8 @@ fn shot(ctx: &egui::Context) {
     let Ok(path) = std::env::var("RUSTTORRENT_SHOT") else {
         return;
     };
+    // The picture is of the main window only, so draw the other windows inside it.
+    ctx.set_embed_viewports(true);
     let wait: f32 = std::env::var("RUSTTORRENT_SHOT_AFTER")
         .ok()
         .and_then(|s| s.parse().ok())

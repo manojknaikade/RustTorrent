@@ -4,7 +4,8 @@ use eframe::egui::{self, RichText};
 use rusttorrent_core::limits::ENGINE_PEERS;
 use rusttorrent_core::{format, Command, Core, LimitSettings, SeedStop, SlowReason, Snapshot, State, TorrentView};
 
-use super::{clock_text, color, time_edit, DAYS};
+use super::settings::{time_edit, DAYS};
+use super::{clock_text, color};
 
 pub(super) struct LimitsDialog {
     limits: LimitSettings,
