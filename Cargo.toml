@@ -76,4 +76,4 @@ opt-level = "s"
 # chunks came out of order or the hash in memory doesn't match), and rarest pieces first.
 # https://github.com/manojknaikade/rqbit/tree/perf/merged
 [patch.crates-io]
-librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "81e826e97475ded5fad1c02968a7e0a7af2b3c24" }
+librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "3d904fd1319be9497c99d28b84b17d1e32352804" }
