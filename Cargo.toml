@@ -70,7 +70,10 @@ opt-level = "s"
 # seeds (BEP 19), a random piece order (most wanted files first) for when "Download in
 # order" is off, per-piece peer availability, a request for 200 peers from trackers, and
 # a peer that keeps us choked giving its slot up when others wait.
-# Each change is offered upstream on its own; this branch of the fork joins them.
-# https://github.com/manojknaikade/rqbit/tree/rusttorrent
+# Each of those is offered upstream on its own; the rusttorrent branch of the fork joins them.
+# On top of that branch, perf/merged adds faster downloads: a picker that scans whole words
+# of the queue, pieces hashed as they arrive (read back from disk only when a piece's
+# chunks came out of order or the hash in memory doesn't match), and rarest pieces first.
+# https://github.com/manojknaikade/rqbit/tree/perf/merged
 [patch.crates-io]
-librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "37bae8007509d1b070796945f238ffb160bc9e85" }
+librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "3d904fd1319be9497c99d28b84b17d1e32352804" }
