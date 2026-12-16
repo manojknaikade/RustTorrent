@@ -4,7 +4,7 @@ A torrent client for the Mac, written in Rust. It can be compiled for Windows an
 
 It exists because Transmission hides a torrent's details in a small popup and qBittorrent is awkward to install on Apple Silicon. RustTorrent keeps everything about a torrent in the main window, and aims to stay small and fast: one binary, no web engine.
 
-Status: **0.14, early**. It installs with Homebrew and has been tested on real downloads. What it has and lacks next to qBittorrent is listed in [the comparison](docs/designs/qbittorrent-gap.md).
+Status: **0.15, early**. It installs with Homebrew and has been tested on real downloads. What it has and lacks next to qBittorrent is listed in [the comparison](docs/designs/qbittorrent-gap.md).
 
 ## Install
 
@@ -43,7 +43,8 @@ Managing
 - Add, edit and remove a torrent's trackers in its Trackers tab.
 - Web seeds: a torrent that lists web addresses for its files also downloads them over HTTP.
 - Make a `.torrent` from a file or folder: trackers in tiers, piece size, comment, private flag, and start seeding it straight away.
-- Downloads go in order: high-priority files first, then normal, then low, by name within each, each file from its start to its end (the first and last piece of a file come first, so a player can read its index). Untick "Download in order" in a torrent's menu to fetch its pieces in random order instead, still most wanted files first; that spreads pieces better in a swarm with few seeds.
+- Downloads go in order: high-priority files first, then normal, then low, by name within each, each file from its start to its end (the first and last piece of a file come first, so a player can read its index). Of the next 16 pieces it needs, it takes the one the fewest connected peers have, so playback stays near the start while rare pieces are not left to the end. Untick "Download in order" in a torrent's menu to fetch its pieces in random order instead, still most wanted files first and the rarest pieces first; that spreads pieces better in a swarm with few seeds.
+- Each piece is checked (SHA-1) as its parts arrive, so a finished piece is not read back from disk to be checked. It is read back only when its parts came out of order, or to confirm a piece that failed the check before the peer is blamed.
 - Play a file of a torrent, or copy a link to it, from the Files tab, even before it has finished: the parts being played are downloaded first. The link is served by the app on this computer only. Play opens VLC if it is installed, otherwise the default app for web links.
 - Disk guard: downloads are paused when their disk has less than a chosen amount free (1 GB by default; Settings), with a notice saying so.
 - Torrents carry on after the app is restarted. The app warns before quitting while downloads are running.
@@ -70,6 +71,7 @@ The window
 - Sortable table with a column chooser, search, and filters by status, category and tag.
 - Speed graph in the toolbar, a Statistics window with all-time totals, and a Log window. Statistics shows peak download and peak upload apart: dashed lines on the graph for the last 5 minutes, the peaks since the app started, and the all-time peaks with their dates.
 - One copy per data folder. A second copy started for the same folder (by opening the app again, from the terminal, or by a link) passes its links to the running copy and quits; on macOS it also brings the running copy to the front.
+- When a new version is installed over the running copy, a bar says so and offers Restart.
 - Dark and light themes.
 - When a download finishes: a notification, and optionally a program is run (`%N` is the torrent's name, `%F` its folder). When all downloads finish, the app can quit, or put the computer to sleep or shut it down after a 30-second countdown that can be cancelled.
 - Keeps the Mac awake while transferring, if switched on.
@@ -87,15 +89,21 @@ Remote control
 
 ## Size and speed
 
-Measured on an Apple Silicon Mac. Size with 0.14.0, the rest with 0.13.3:
+Measured on an Apple Silicon Mac (M2 Pro). Size with 0.15.4, memory with 0.13.3, downloads with the engine of 0.15.4:
 
 | | Measured | Target |
 | --- | --- | --- |
-| App on disk | 14.5 MB (7.0 MB zipped) | under 15 MB |
+| App on disk | 14.7 MB (7.1 MB zipped) | under 15 MB |
 | Memory with one finished 735 MB torrent seeding | 49–53 MB footprint | under 100 MB |
-| Test download (735 MB Debian image) | finished in under 25 seconds, checksum matched | |
+| Test download (795 MB Debian 13.8 image, real swarm) | 10–11 seconds, 72–78 MB/s on average, checksum matched | |
 
 Memory is the footprint that Activity Monitor shows, not the resident size. Older versions of this page gave the resident size (about 104 MB with 0.12), so the two numbers are not directly comparable. Most of the app's size is the drawing library.
+
+The engine changes in 0.15.4 were measured against the engine of 0.15.3, with the same program around both:
+
+- The Debian download above used about 20% less CPU (7–8 s against 9–10 s). Its speed was limited by the connection, about 112 MiB/s, so both finished in about the same time.
+- 4 GiB from 4 seeders on the same computer: 8 files in order took 5.3 s instead of 6.1 s, and one file with small pieces, received without writing it to disk, took 3.8 s instead of 4.5 s with 27% less CPU.
+- One seeder limited to 20 MB/s and 6 downloaders sharing 1 GiB, all on the same computer: downloading in order, all six finished in 109 s instead of 296 s, because they now trade pieces with each other instead of all waiting for the same ones. In random order it was 62 s instead of 64 s.
 
 ## Planned
 
@@ -171,8 +179,7 @@ cargo test --workspace
 - Without "Use HTTPS", remote control is not encrypted: on "Allow other devices", the password and everything else travel in the clear. With HTTPS the certificate is self-made and names only `localhost` and the loopback addresses, so a phone's browser warns about it. Do not open the port to the internet either way.
 - Remote control does not follow the chosen network interface: with a VPN interface chosen it still answers on the normal network.
 - The remote page cannot set the slow-mode schedule or the transfer schedule. It was tested in one desktop browser, not on a real phone; uploading a valid `.torrent` file, the Files dialog and HTTPS were checked by automated tests only.
-- Switching in-order download off is missing: the engine cannot do it without a large change.
-- Recheck, reannounce, per-torrent limits and file priorities come from a patched copy of the engine (librqbit), pinned in `Cargo.toml`, until the changes are accepted upstream.
+- Recheck, reannounce, per-torrent limits, file priorities, random order, and the faster piece picking and checking come from a patched copy of the engine (librqbit), pinned in `Cargo.toml`, until the changes are accepted upstream. The speed changes of 0.15.4 have not been offered upstream yet.
 - With a folder for unfinished downloads, if the app quits between a finish and the move, the finish notice and program for that torrent are skipped; the move itself still happens.
 - Torrents are added to the engine one at a time. Many added at once (a dropped batch, a watch folder, an import) queue for a moment. The engine gave two adds at the same moment the same number, and called the second one a duplicate.
 - While a torrent's data is being moved it cannot be removed, and its transfers stop until the move ends.
@@ -186,6 +193,7 @@ cargo test --workspace
 - Sleep and shut down were checked by automated tests only, not by letting a Mac sleep or shut down.
 - Import was tested against hand-made files only, not files written by Transmission or qBittorrent. Transmission's folder for unfinished downloads is not read. qBittorrent entries that never got their `.torrent` data (magnet links still looking for it) are skipped.
 - The "Open them in RustTorrent" button and "Keep it that way" in Settings were tested by automated tests and by making the same macOS calls from a script with qBittorrent installed, not by clicking them in the app.
+- The engine of 0.15.4 was measured outside the app, by a small program with the same engine settings. With 0.15.4 itself, playing a file while it downloads in order and the peer bar under the piece map were not tried by hand.
 - Built and tested on Apple Silicon only. The Homebrew install is for Apple Silicon only.
 
 ## License
