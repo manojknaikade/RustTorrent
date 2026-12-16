@@ -69,8 +69,10 @@ opt-level = "s"
 # blocklist that can be replaced while the session runs, trackers that can be edited, web
 # seeds (BEP 19), a random piece order (most wanted files first) for when "Download in
 # order" is off, per-piece peer availability, a request for 200 peers from trackers, and
-# a peer that keeps us choked giving its slot up when others wait.
+# a peer that keeps us choked giving its slot up when others wait. On top of that, faster
+# downloads: a picker that scans whole words of the queue, pieces hashed as they arrive
+# instead of read back from disk, and rarest pieces first (branch perf/merged).
 # Each change is offered upstream on its own; this branch of the fork joins them.
 # https://github.com/manojknaikade/rqbit/tree/rusttorrent
 [patch.crates-io]
-librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "37bae8007509d1b070796945f238ffb160bc9e85" }
+librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "81e826e97475ded5fad1c02968a7e0a7af2b3c24" }
