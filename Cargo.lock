@@ -4379,7 +4379,7 @@ dependencies = [
 
 [[package]]
 name = "rusttorrent"
-version = "0.15.4"
+version = "0.15.5"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -4394,7 +4394,7 @@ dependencies = [
 
 [[package]]
 name = "rusttorrent-core"
-version = "0.15.4"
+version = "0.15.5"
 dependencies = [
  "anyhow",
  "chrono",
