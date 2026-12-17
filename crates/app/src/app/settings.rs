@@ -2,6 +2,7 @@
 //! the right, and Save and Cancel below it. It is a window of its own, so it can be moved
 //! anywhere on screen. Folders change at once; everything else waits for Save.
 use eframe::egui::{self, RichText};
+use rusttorrent_core::limits::ENGINE_PEERS;
 use rusttorrent_core::store::WatchFolder;
 use rusttorrent_core::{import, Command, Core, Schedule, Snapshot};
 
@@ -84,6 +85,11 @@ pub(super) struct SettingsDialog {
     down_kib: u32,
     up_kib: u32,
     max_downloads: u32,
+    /// Peers each torrent may be connected to at once. 0 uses the engine's own number.
+    peers_per_torrent: u32,
+    /// The number when the dialog opened: only a change made here is sent, so a number
+    /// set meanwhile in the Limits window is not put back.
+    peers_opened: u32,
     ratio_on: bool,
     /// The ratio itself (1.5), not the percent the core stores.
     ratio: f32,
@@ -118,6 +124,8 @@ impl SettingsDialog {
             down_kib: s.down_limit_kib,
             up_kib: s.up_limit_kib,
             max_downloads: s.max_downloads,
+            peers_per_torrent: s.limits.peers_per_torrent,
+            peers_opened: s.limits.peers_per_torrent,
             ratio_on: s.ratio_limit_pct > 0,
             ratio: if s.ratio_limit_pct > 0 {
                 s.ratio_limit_pct as f32 / 100.0
@@ -543,6 +551,15 @@ fn queue(ui: &mut egui::Ui, d: &mut SettingsDialog) {
                 note(ui, "0 means no limit.");
             });
             ui.end_row();
+            ui.label("Peers per torrent");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut d.peers_per_torrent).range(0..=2000).speed(1));
+                note(
+                    ui,
+                    format!("0 means {ENGINE_PEERS}. Changing this stops and starts all transfers once."),
+                );
+            });
+            ui.end_row();
             ui.checkbox(&mut d.ratio_on, "Stop seeding at ratio");
             ui.add_enabled(
                 d.ratio_on,
@@ -712,6 +729,12 @@ fn save_all(d: &mut SettingsDialog, core: &Core, snap: &Snapshot) {
         },
         schedule: d.schedule,
     });
+    if d.peers_per_torrent != d.peers_opened {
+        core.send(Command::SetLimitSettings(rusttorrent_core::LimitSettings {
+            peers_per_torrent: d.peers_per_torrent,
+            ..snap.settings.limits
+        }));
+    }
     let watch: Vec<WatchFolder> = (d.watch_dirs.iter())
         .map(|(dir, category)| WatchFolder {
             dir: dir.clone(),
