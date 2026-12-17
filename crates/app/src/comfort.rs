@@ -207,7 +207,7 @@ impl Extras {
                     crate::theme::section(ui, "Since RustTorrent was started this time");
                     egui::Grid::new("this_run")
                         .num_columns(2)
-                        .spacing([24.0, 4.0])
+                        .spacing(crate::theme::FACTS_GRID)
                         .show(ui, |ui| {
                             let (d, u) = snap.run_peak;
                             for (k, v, c) in [
@@ -224,7 +224,7 @@ impl Extras {
                     let running = a.running_secs + now().saturating_sub(snap.running_since);
                     egui::Grid::new("all_time")
                         .num_columns(2)
-                        .spacing([24.0, 4.0])
+                        .spacing(crate::theme::FACTS_GRID)
                         .show(ui, |ui| {
                             let peak = |bps: u64, at: u64| {
                                 if bps == 0 {
@@ -257,7 +257,7 @@ impl Extras {
                                 ui.end_row();
                             }
                         });
-                    ui.add_space(6.0);
+                    ui.add_space(crate::theme::space::S);
                     if ui.button("Show log…").clicked() {
                         open_log = true;
                     }
@@ -722,11 +722,11 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
     // Legend and the swarm summary.
     ui.horizontal_wrapped(|ui| {
         ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
-        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.spacing_mut().item_spacing.x = crate::theme::space::XS;
         swatch(ui, fill, "Done");
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         swatch(ui, active_color(p), "Downloading now");
-        ui.add_space(14.0);
+        ui.add_space(crate::theme::space::L);
         if map.available.is_empty() {
             ui.label(
                 RichText::new("Peer availability shows while the torrent runs.")
@@ -736,11 +736,11 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
             return;
         }
         swatch(ui, availability_color(p, 0, map.most, empty), "No peer");
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         swatch(ui, availability_color(p, 1, map.most, empty), "1 peer");
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         swatch(ui, availability_color(p, 255, map.most, empty), "Many");
-        ui.add_space(14.0);
+        ui.add_space(crate::theme::space::L);
         if let Some(copies) = map.copies {
             let mut text = format!("{copies:.2} copies among connected peers");
             if map.missing > 0 {

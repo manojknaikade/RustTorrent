@@ -438,7 +438,7 @@ impl App {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         ui.horizontal(|ui| {
             if ui.button(RichText::new("+ Add torrent").strong()).clicked() {
                 self.add = Some(String::new());
@@ -482,7 +482,7 @@ impl App {
                 crate::comfort::sparkline(ui, &mut self.extras, &self.snap);
             });
         });
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
     }
 
     /// Says that a new version was installed over this running copy, and offers to restart.
@@ -527,7 +527,7 @@ impl App {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(3.0);
+        ui.add_space(crate::theme::space::XS);
         ui.horizontal(|ui| {
             if !self.snap.ready {
                 ui.label(RichText::new("Starting…").weak());
@@ -565,11 +565,11 @@ impl App {
                 }
             });
         });
-        ui.add_space(3.0);
+        ui.add_space(crate::theme::space::XS);
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
+        ui.add_space(crate::theme::space::S);
         ui.label(crate::theme::group_label("Status"));
         for (f, count) in Filter::ALL.into_iter().zip(self.side.status) {
             let text = format!("{}  {count}", f.label());
@@ -592,7 +592,7 @@ impl App {
                 if tag && names.is_empty() {
                     continue;
                 }
-                ui.add_space(10.0);
+                ui.add_space(crate::theme::space::M);
                 ui.horizontal(|ui| {
                     ui.label(crate::theme::group_label(title));
                     if !tag {
@@ -671,7 +671,7 @@ impl App {
             crate::theme::empty(ui, "Select a torrent to see its details.");
             return;
         };
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         ui.horizontal(|ui| {
             ui.add(egui::Label::new(crate::theme::section_heading(&t.name)).truncate());
         });
@@ -704,25 +704,25 @@ impl App {
     fn overview(&mut self, ui: &mut egui::Ui, t: &TorrentView) {
         if let Some(e) = &t.error {
             ui.label(RichText::new(e).color(crate::theme::palette(ui).danger));
-            ui.add_space(4.0);
+            ui.add_space(crate::theme::space::XS);
         }
         let fill = crate::theme::state_color(ui, t.state);
         let text = format!("{:.1}%", t.progress() * 100.0);
         crate::theme::progress(ui, t.progress(), fill, 16.0, Some(text));
         if let Some(map) = self.snap.pieces.as_ref().filter(|m| m.key == t.key) {
-            ui.add_space(2.0);
+            ui.add_space(crate::theme::space::XXS);
             crate::comfort::piece_strip(ui, map, crate::theme::palette(ui).info());
         }
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::space::S);
         // Every column gets a fixed width from the panel's width, so changing numbers such
         // as the speeds never move the columns. Text too long for its column is cut short
         // and shown in full on hover.
         const KEY_W: f32 = 90.0;
-        const GAP: f32 = 28.0;
+        const GAP: f32 = crate::theme::FACTS_GRID[0];
         let value_w = ((ui.available_width() - 3.0 * KEY_W - 5.0 * GAP) / 3.0).clamp(110.0, 320.0);
         egui::Grid::new("overview")
             .num_columns(6)
-            .spacing([GAP, 6.0])
+            .spacing(crate::theme::FACTS_GRID)
             .show(ui, |ui| {
                 let row = |ui: &mut egui::Ui, items: [(&str, String); 3]| {
                     for (k, v) in items {
@@ -806,11 +806,11 @@ impl App {
                 ui.add(egui::Label::new(c).truncate());
             });
         }
-        ui.add_space(4.0);
+        ui.add_space(crate::theme::space::XS);
         ui.horizontal(|ui| {
             ui.label(RichText::new("Category").weak());
             ui.label(t.category.as_deref().unwrap_or("–"));
-            ui.add_space(20.0);
+            ui.add_space(crate::theme::space::XL);
             ui.label(RichText::new("Tags").weak());
             if t.tags.is_empty() {
                 ui.label("–");
@@ -869,7 +869,7 @@ impl App {
             .horizontal(|ui| {
                 ui.label(RichText::new("Download limit").weak());
                 let down = field(ui, &mut value.0);
-                ui.add_space(20.0);
+                ui.add_space(crate::theme::space::XL);
                 ui.label(RichText::new("Upload limit").weak());
                 let up = field(ui, &mut value.1);
                 [down, up]
@@ -1599,7 +1599,7 @@ impl App {
                 if dialog.names.len() > 5 {
                     ui.label(RichText::new(format!("and {} more", dialog.names.len() - 5)).weak());
                 }
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::space::S);
                 ui.checkbox(&mut dialog.delete_files, "Also delete the downloaded files");
                 crate::theme::button_row(ui, |ui| {
                     let button = if dialog.delete_files {
@@ -1719,7 +1719,7 @@ impl App {
                     r.request_focus();
                 }
                 if !dialog.tag {
-                    ui.add_space(6.0);
+                    ui.add_space(crate::theme::space::S);
                     ui.label("Save its torrents to");
                     ui.horizontal(|ui| {
                         let start = dialog.folder.as_ref().unwrap_or(&self.snap.settings.download_dir);
@@ -1796,7 +1796,7 @@ impl App {
                     )
                     .weak(),
                 );
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::space::S);
                 let mut gone: Option<usize> = None;
                 let mut bad = false;
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
@@ -1822,7 +1822,7 @@ impl App {
                                 });
                                 egui::Grid::new("feed")
                                     .num_columns(2)
-                                    .spacing([10.0, 4.0])
+                                    .spacing(crate::theme::FORM_GRID)
                                     .show(ui, |ui| {
                                         let line = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
                                             ui.label(RichText::new(label).weak());
@@ -1882,7 +1882,7 @@ impl App {
                         category: Some(c.trim().to_owned()).filter(|c| !c.is_empty()),
                         ..f.clone()
                     });
-                    ui.add_space(6.0);
+                    ui.add_space(crate::theme::space::S);
                     if crate::feed_ui::preview(ui, core, preview, feed.as_ref()) {
                         core.send(Command::PreviewFeed(None));
                     }
@@ -2034,7 +2034,7 @@ impl App {
         {
             self.tracker_edit = Some((t.key.clone(), t.trackers.join("\n")));
         }
-        ui.add_space(4.0);
+        ui.add_space(crate::theme::space::XS);
         if t.trackers.is_empty() {
             crate::theme::empty(
                 ui,
@@ -2117,10 +2117,10 @@ impl App {
         if let Some(fatal) = self.snap.fatal.clone() {
             self.update_bar(ui);
             egui::CentralPanel::default().show(ui, |ui| {
-                ui.add_space(40.0);
+                ui.add_space(crate::theme::space::XL);
                 ui.vertical_centered(|ui| {
                     ui.heading("RustTorrent could not start");
-                    ui.add_space(8.0);
+                    ui.add_space(crate::theme::space::S);
                     ui.label(fatal);
                 });
             });

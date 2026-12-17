@@ -267,8 +267,8 @@ fn fill(menu: &AnyObject, target: &MenuTarget) {
             separator(menu);
         }
         add(menu, target, "Show RustTorrent", Some(sel!(showWindow:)), true);
-        add(menu, target, "Pause All", Some(sel!(pauseAll:)), status.can_pause);
-        add(menu, target, "Resume All", Some(sel!(resumeAll:)), status.can_resume);
+        add(menu, target, "Pause all", Some(sel!(pauseAll:)), status.can_pause);
+        add(menu, target, "Resume all", Some(sel!(resumeAll:)), status.can_resume);
         separator(menu);
         add(menu, target, "Quit RustTorrent", Some(sel!(quit:)), true);
     }

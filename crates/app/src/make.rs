@@ -118,7 +118,7 @@ impl CreateDialog {
         let width = crate::theme::DIALOG_L;
         let ((), closing) = crate::window::dialog(ctx, "create-window", "Create torrent", width, |ui| {
             ui.add_enabled_ui(!working, |ui| self.form(ui));
-            ui.add_space(8.0);
+            ui.add_space(crate::theme::space::S);
             if working {
                 let (done, total, progress) = job.map_or((0, 0, 0.0), |m| (m.done, m.total, m.progress()));
                 let text = if total == 0 {
@@ -128,17 +128,17 @@ impl CreateDialog {
                 };
                 let fill = crate::theme::palette(ui).info();
                 crate::theme::progress(ui, progress, fill, 16.0, Some(text));
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::space::S);
             }
             if !working && earlier_running(snap) {
                 ui.label(
                     RichText::new("The torrent made before is still stopping. Create works again once it has.").weak(),
                 );
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::space::S);
             }
             if let Some(e) = &self.error {
                 ui.label(RichText::new(format!("Could not create it: {e}")).color(crate::theme::palette(ui).danger));
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::space::S);
             }
             crate::theme::button_row(ui, |ui| {
                 if working {
@@ -173,7 +173,7 @@ impl CreateDialog {
     fn form(&mut self, ui: &mut egui::Ui) {
         egui::Grid::new("create-form")
             .num_columns(2)
-            .spacing([12.0, 8.0])
+            .spacing(crate::theme::FORM_GRID)
             .show(ui, |ui| {
                 ui.label("Share");
                 ui.horizontal(|ui| {

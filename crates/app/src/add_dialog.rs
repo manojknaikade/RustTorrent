@@ -107,10 +107,10 @@ impl AddQueue {
         let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, crate::theme::DIALOG_L, |ui| {
             let name = found.map(|f| f.name.clone()).unwrap_or_else(|| form.text.clone());
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-            ui.add_space(6.0);
+            ui.add_space(crate::theme::space::S);
             egui::Grid::new("add-grid")
                 .num_columns(2)
-                .spacing([12.0, 6.0])
+                .spacing(crate::theme::FORM_GRID)
                 .show(ui, |ui| {
                     ui.label("Category");
                     ui.horizontal(|ui| {
@@ -153,9 +153,9 @@ impl AddQueue {
                     });
                     ui.end_row();
                 });
-            ui.add_space(4.0);
+            ui.add_space(crate::theme::space::XS);
             ui.checkbox(&mut form.paused, "Start paused");
-            ui.add_space(8.0);
+            ui.add_space(crate::theme::space::S);
             match found {
                 Some(f) if f.ready && f.error.is_some() => {
                     let error = f.error.clone().unwrap_or_default();

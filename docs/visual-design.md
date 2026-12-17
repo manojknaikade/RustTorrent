@@ -172,7 +172,7 @@ Use only these steps: **2, 4, 8, 12, 16, 24** (tokens `space::XXS … XL`).
 | Before a `section` heading | 16 (after it: 4) |
 | Window padding (every dialog, Settings page, Statistics, Log) | 16 |
 | Settings nav padding | 12 |
-| Top bar / status bar vertical padding | 6 / 4 |
+| Top bar / status bar vertical padding | 8 / 4 |
 | Empty state from the top of its panel | 24 |
 
 Grids:
