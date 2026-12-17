@@ -16,7 +16,7 @@ brew install --cask manojknaikade/tap/rusttorrent
 
 This puts RustTorrent in `/Applications`. Later versions arrive with `brew upgrade`.
 
-To have magnet links in a browser and `.torrent` files in the Finder open in RustTorrent, open Settings in the app: it says which app macOS uses for them now, with a button to change it to RustTorrent. Some apps, such as qBittorrent, take them back each time they start; tick "Keep it that way" under the button and RustTorrent takes them back in turn, within 20 seconds.
+To have magnet links in a browser and `.torrent` files in the Finder open in RustTorrent, open Settings in the app, on the "Appearance and system" page: it says which app macOS uses for them now, with a button to change it to RustTorrent. Some apps, such as qBittorrent, take them back each time they start; tick "Keep it that way" under the button and RustTorrent takes them back in turn, within 20 seconds.
 
 ## What works in 0.15
 
@@ -72,7 +72,9 @@ The window
 - Speed graph in the toolbar, a Statistics window with all-time totals, and a Log window. Statistics shows peak download and peak upload apart: dashed lines on the graph for the last 5 minutes, the peaks since the app started, and the all-time peaks with their dates.
 - One copy per data folder. A second copy started for the same folder (by opening the app again, from the terminal, or by a link) passes its links to the running copy and quits; on macOS it also brings the running copy to the front.
 - When a new version is installed over the running copy, a bar says so and offers Restart.
-- Dark and light themes.
+- Dark and light themes. The look picked in Settings shows at once, before Save; Cancel goes back.
+- Settings lists its pages on the left, grouped under General, Transfers, Connection and RustTorrent, with Save and Cancel always at the bottom. A page with something that stops saving is marked with a red "!".
+- Settings, the statistics, the log and the dialogs (adding, removing, renaming, new category or tag, feeds, limits, making a torrent) are windows of their own, so they can be moved anywhere on the screen, past the edges of the main window too. Asking for one that is already open brings it to the front. The question before quitting stays in the main window.
 - When a download finishes: a notification, and optionally a program is run (`%N` is the torrent's name, `%F` its folder). When all downloads finish, the app can quit, or put the computer to sleep or shut it down after a 30-second countdown that can be cancelled.
 - Keeps the Mac awake while transferring, if switched on.
 - If the engine stops answering for 20 seconds, a banner says what it was doing and the log records it. A program error while the engine handles a command or updates is logged, and the engine carries on.
@@ -89,11 +91,11 @@ Remote control
 
 ## Size and speed
 
-Measured on an Apple Silicon Mac (M2 Pro). Size with 0.15.4, memory with 0.13.3, downloads with the engine of 0.15.4:
+Measured on an Apple Silicon Mac (M2 Pro). Size with 0.15.5, memory with 0.13.3, downloads with the engine of 0.15.4:
 
 | | Measured | Target |
 | --- | --- | --- |
-| App on disk | 14.7 MB (7.1 MB zipped) | under 15 MB |
+| App on disk | 14.8 MB (7.1 MB zipped) | under 15 MB |
 | Memory with one finished 735 MB torrent seeding | 49–53 MB footprint | under 100 MB |
 | Test download (795 MB Debian 13.8 image, real swarm) | 10–11 seconds, 72–78 MB/s on average, checksum matched | |
 
@@ -193,6 +195,7 @@ cargo test --workspace
 - Sleep and shut down were checked by automated tests only, not by letting a Mac sleep or shut down.
 - Import was tested against hand-made files only, not files written by Transmission or qBittorrent. Transmission's folder for unfinished downloads is not read. qBittorrent entries that never got their `.torrent` data (magnet links still looking for it) are skipped.
 - The "Open them in RustTorrent" button and "Keep it that way" in Settings were tested by automated tests and by making the same macOS calls from a script with qBittorrent installed, not by clicking them in the app.
+- In 0.15.5, the windows of their own were checked on screen for Settings, the statistics, Limits and Feeds. Remove, Rename, the new category or tag and making a torrent were not opened by hand, no window was dragged past the main window by hand, and the look shown at once in Settings was not clicked through by hand.
 - The engine of 0.15.4 was measured outside the app, by a small program with the same engine settings. With 0.15.4 itself, playing a file while it downloads in order and the peer bar under the piece map were not tried by hand.
 - Built and tested on Apple Silicon only. The Homebrew install is for Apple Silicon only.
 
