@@ -1614,7 +1614,7 @@ impl App {
                 self.settings = None;
             }
             if out.open_stats {
-                self.extras.stats = true;
+                self.extras.open_stats();
             }
             if out.open_log {
                 self.extras.open_log();
@@ -2124,7 +2124,7 @@ impl App {
                     } else if wanted == "quit" {
                         self.quit = true;
                     } else if wanted == "stats" {
-                        self.extras.stats = true;
+                        self.extras.open_stats();
                     } else if wanted == "log" {
                         self.extras.open_log();
                     } else {

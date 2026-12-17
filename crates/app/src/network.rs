@@ -1,7 +1,8 @@
 //! The Network part of the Settings dialog, and the menu that bans a peer.
 //!
-//! They are a page of the Settings window and are saved with the rest of the settings.
-//! Every change is applied by the core starting a new engine session.
+//! The Network settings are a page of the Settings window and are saved with the rest
+//! of the settings. Most changes are applied by the core starting a new engine session;
+//! NAT-PMP, the block list and banned peers change in the running engine.
 use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};

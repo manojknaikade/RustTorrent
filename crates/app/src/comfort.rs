@@ -67,6 +67,8 @@ pub struct Extras {
     power_error: Option<String>,
     pub stats: bool,
     pub log: Option<LogView>,
+    /// A window asked for while already open, to bring to the front.
+    raise: Option<&'static str>,
 }
 
 impl Extras {
@@ -294,6 +296,9 @@ impl Extras {
             self.open_log();
         }
 
+        if let Some(id) = self.raise.take() {
+            crate::window::focus(ctx, id);
+        }
         if let Some(log) = &mut self.log {
             let ((), close) = crate::window::show(ctx, LOG_ID, "Log", [[680.0, 420.0], [360.0, 220.0]], true, |ui| {
                 log.ui(ui)
@@ -304,7 +309,19 @@ impl Extras {
         }
     }
 
+    /// Opens the statistics, or brings them to the front when they are open already.
+    pub fn open_stats(&mut self) {
+        if self.stats {
+            self.raise = Some(STATS_ID);
+        }
+        self.stats = true;
+    }
+
+    /// Opens the log (read again), or brings it to the front when it is open already.
     pub fn open_log(&mut self) {
+        if self.log.is_some() {
+            self.raise = Some(LOG_ID);
+        }
         let path = crate::DATA_DIR
             .get()
             .map(|d| d.join("rusttorrent.log"))
