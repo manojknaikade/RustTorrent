@@ -115,7 +115,8 @@ impl CreateDialog {
         }
         let working = self.after.is_some();
         let mut close = false;
-        let ((), closing) = crate::window::dialog(ctx, "create-window", "Create torrent", 520.0, |ui| {
+        let width = crate::theme::DIALOG_L;
+        let ((), closing) = crate::window::dialog(ctx, "create-window", "Create torrent", width, |ui| {
             ui.add_enabled_ui(!working, |ui| self.form(ui));
             ui.add_space(8.0);
             if working {
