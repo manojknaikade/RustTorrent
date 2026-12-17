@@ -4,7 +4,7 @@ A torrent client for the Mac, written in Rust. It can be compiled for Windows an
 
 It exists because Transmission hides a torrent's details in a small popup and qBittorrent is awkward to install on Apple Silicon. RustTorrent keeps everything about a torrent in the main window, and aims to stay small and fast: one binary, no web engine.
 
-Status: **0.15, early**. It installs with Homebrew and has been tested on real downloads. What it has and lacks next to qBittorrent is listed in [the comparison](docs/designs/qbittorrent-gap.md).
+Status: **0.16, early**. It installs with Homebrew and has been tested on real downloads. What it has and lacks next to qBittorrent is listed in [the comparison](docs/designs/qbittorrent-gap.md).
 
 ## Install
 
@@ -18,7 +18,7 @@ This puts RustTorrent in `/Applications`. Later versions arrive with `brew upgra
 
 To have magnet links in a browser and `.torrent` files in the Finder open in RustTorrent, open Settings in the app, on the "Appearance and system" page: it says which app macOS uses for them now, with a button to change it to RustTorrent. Some apps, such as qBittorrent, take them back each time they start; tick "Keep it that way" under the button and RustTorrent takes them back in turn, within 20 seconds.
 
-## What works in 0.15
+## What works in 0.16
 
 Adding
 
@@ -73,8 +73,9 @@ The window
 - One copy per data folder. A second copy started for the same folder (by opening the app again, from the terminal, or by a link) passes its links to the running copy and quits; on macOS it also brings the running copy to the front.
 - When a new version is installed over the running copy, a bar says so and offers Restart.
 - Dark and light themes. The look picked in Settings shows at once, before Save; Cancel goes back.
+- One look everywhere: the same text sizes, colours, spacing, buttons, progress bars and warning bars in every window, in both themes. The main action of a dialog (Add, Save, Create) is a filled blue button, and "Remove and delete files" a filled red one. The Files tab is a table with the file name first, and the Limits fields line up and show their units.
 - Settings lists its pages on the left, grouped under General, Transfers, Connection and RustTorrent, with Save and Cancel always at the bottom. A page with something that stops saving is marked with a red "!".
-- Settings, the statistics, the log and the dialogs (adding, removing, renaming, new category or tag, feeds, limits, making a torrent) are windows of their own, so they can be moved anywhere on the screen, past the edges of the main window too. Asking for one that is already open brings it to the front. The question before quitting stays in the main window.
+- Settings, the statistics, the log and the dialogs (adding, removing, renaming, new category or tag, feeds, limits, making a torrent, the question before quitting, and the countdown when all downloads finish) are windows of their own, so they can be moved anywhere on the screen, past the edges of the main window too. Asking for one that is already open brings it to the front.
 - When a download finishes: a notification, and optionally a program is run (`%N` is the torrent's name, `%F` its folder). When all downloads finish, the app can quit, or put the computer to sleep or shut it down after a 30-second countdown that can be cancelled.
 - Keeps the Mac awake while transferring, if switched on.
 - If the engine stops answering for 20 seconds, a banner says what it was doing and the log records it. A program error while the engine handles a command or updates is logged, and the engine carries on.
@@ -91,7 +92,7 @@ Remote control
 
 ## Size and speed
 
-Measured on an Apple Silicon Mac (M2 Pro). Size with 0.15.5, memory with 0.13.3, downloads with the engine of 0.15.4:
+Measured on an Apple Silicon Mac (M2 Pro). Size with 0.16.0, memory with 0.13.3, downloads with the engine of 0.15.4:
 
 | | Measured | Target |
 | --- | --- | --- |
@@ -163,6 +164,7 @@ What protects it:
 - `crates/core` holds every rule of the app and talks to the torrent engine ([librqbit](https://github.com/ikatson/rqbit)). It has no window code.
 - `crates/app` is the desktop window, drawn with [egui](https://github.com/emilk/egui).
 - `spikes/` holds the small experiments that were run before the design was settled.
+- [docs/visual-design.md](docs/visual-design.md) is the guide to how the window looks. The sizes, colours and shared widgets it describes live in `crates/app/src/theme.rs`. `scripts/check-design.sh` (run in CI) fails when a colour, text size, font, gap or in-window dialog is written out anywhere else, and `scripts/shots.sh <folder>` takes pictures of the screens in both themes.
 
 ```bash
 cargo test --workspace
@@ -195,6 +197,7 @@ cargo test --workspace
 - Sleep and shut down were checked by automated tests only, not by letting a Mac sleep or shut down.
 - Import was tested against hand-made files only, not files written by Transmission or qBittorrent. Transmission's folder for unfinished downloads is not read. qBittorrent entries that never got their `.torrent` data (magnet links still looking for it) are skipped.
 - The "Open them in RustTorrent" button and "Keep it that way" in Settings were tested by automated tests and by making the same macOS calls from a script with qBittorrent installed, not by clicking them in the app.
+- In 0.16, the question before quitting (Cmd-Q or closing while downloading) and the countdown and error windows after all downloads finish were not opened by hand; they have no test picture either. The warning bars and a part-filled progress bar were not seen on screen.
 - In 0.15.5, the windows of their own were checked on screen for Settings, the statistics, Limits and Feeds. Remove, Rename, the new category or tag and making a torrent were not opened by hand, no window was dragged past the main window by hand, and the look shown at once in Settings was not clicked through by hand.
 - The engine of 0.15.4 was measured outside the app, by a small program with the same engine settings. With 0.15.4 itself, playing a file while it downloads in order and the peer bar under the piece map were not tried by hand.
 - Built and tested on Apple Silicon only. The Homebrew install is for Apple Silicon only.
