@@ -99,14 +99,12 @@ impl AddQueue {
             }
         }
         let (mut add, mut cancel) = (false, false);
-        let response = egui::Modal::new(egui::Id::unique("add-choices")).show(ctx, |ui| {
-            ui.set_width(520.0);
-            ui.heading(if more > 0 {
-                format!("Add torrent (1 of {})", more + 1)
-            } else {
-                "Add torrent".to_owned()
-            });
-            ui.add_space(4.0);
+        let title = if more > 0 {
+            format!("Add torrent (1 of {})", more + 1)
+        } else {
+            "Add torrent".to_owned()
+        };
+        let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, 520.0, |ui| {
             let name = found.map(|f| f.name.clone()).unwrap_or_else(|| form.text.clone());
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
             ui.add_space(6.0);
@@ -258,7 +256,7 @@ impl AddQueue {
                 files,
             }));
         }
-        if add || cancel || response.should_close() {
+        if add || cancel || closing {
             self.next();
             self.ask(core, snap);
         }

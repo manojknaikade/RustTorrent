@@ -20,6 +20,7 @@ mod paint_guard;
 #[cfg(target_os = "macos")]
 mod scripting;
 mod update;
+mod window;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};

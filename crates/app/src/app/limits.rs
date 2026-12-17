@@ -4,10 +4,18 @@ use eframe::egui::{self, RichText};
 use rusttorrent_core::limits::ENGINE_PEERS;
 use rusttorrent_core::{format, Command, Core, LimitSettings, SeedStop, SlowReason, Snapshot, State, TorrentView};
 
-use super::{clock_text, color, time_edit, DAYS};
+use super::settings::{time_edit, DAYS};
+use super::{clock_text, color};
 
 pub(super) struct LimitsDialog {
     limits: LimitSettings,
+}
+
+const ID: &str = "limits-window";
+
+/// Brings the Limits window to the front.
+pub(super) fn focus(ctx: &egui::Context) {
+    crate::window::focus(ctx, ID);
 }
 
 impl LimitsDialog {
@@ -21,10 +29,7 @@ impl LimitsDialog {
     pub(super) fn show(&mut self, ctx: &egui::Context, core: &Core) -> bool {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
-        let response = egui::Modal::new(egui::Id::unique("limits")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading("Limits");
-            ui.add_space(6.0);
+        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", 460.0, |ui| {
             ui.label(RichText::new("Slow mode: speed limits in KiB/s. 0 means no limit.").weak());
             egui::Grid::new("slow")
                 .num_columns(2)
@@ -135,7 +140,7 @@ impl LimitsDialog {
             core.send(Command::SetLimitSettings(self.limits));
             close = true;
         }
-        close || response.should_close()
+        close || closing
     }
 }
 
