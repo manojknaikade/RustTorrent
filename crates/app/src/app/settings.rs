@@ -627,13 +627,19 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         section(ui, "Addresses");
         let port = snap.settings.remote.port;
         let scheme = if snap.settings.remote.https { "https" } else { "http" };
-        ui.label(format!("On now. On this computer: {scheme}://localhost:{port}"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label("On now. On this computer:");
+            ui.label(RichText::new(format!("{scheme}://localhost:{port}")).monospace());
+        });
         if snap.settings.remote.lan {
             let other = (snap.interfaces.iter())
                 .flat_map(|i| &i.addrs)
                 .find(|a| a.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_loopback()));
             if let Some(addr) = other {
-                ui.label(format!("From a phone: {scheme}://{addr}:{port}"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("From a phone:");
+                    ui.label(RichText::new(format!("{scheme}://{addr}:{port}")).monospace());
+                });
             }
         }
         if let Some(fingerprint) = &snap.remote_fingerprint {

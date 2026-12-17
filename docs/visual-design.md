@@ -7,8 +7,11 @@ is wrong unless the change to this file is part of the same pull request.
 The goal is one app, not a set of screens: the same text sizes, colours, spacing, buttons
 and window layout wherever the user looks, in the dark and the light theme alike.
 
-`scripts/check-design.sh` (run in CI) catches hard-coded colours, sizes, fonts and
-in-window dialogs; `scripts/shots.sh <dir>` pictures every screen in both themes.
+`scripts/check-design.sh` (run in CI) catches hard-coded colours, text sizes, fonts, gaps,
+margins and in-window dialogs. `scripts/shots.sh <dir>` pictures the main tabs, Settings
+pages and dialogs in both themes. It does not cover passing states: the quit and
+downloads-finished windows, banners, partial progress or a torrent being created. Check
+those by hand when you change them.
 
 ---
 
@@ -273,14 +276,17 @@ and menu headers (`Change ▾`) have no ellipsis.
 - Numbers line up on the right in their column; text lines up on the left.
 - The first column of a torrent row is the state dot `●` in its state colour.
 - Selected rows: selection fill only (3.2).
-- Empty list: the empty state (5.8) centred in the table area.
+- Empty list: the empty state (5.8) in the table area.
 
 ### 5.5 Progress
 
-One widget, `theme::progress(ui, fraction, state, height)`:
+One widget, `theme::progress(ui, fraction, fill, height, text)`. `fill` is a colour,
+usually `theme::state_color(ui, state)`. `text` is an `Option<String>`: `None` draws no
+text.
 
-- Track: inset colour with a 1 px border (the inset colour is white in the light theme);
-  fill: the state's role colour, full strength; radius 4.
+- Track: inset colour with a 1 px border (the inset colour is white in the light theme).
+  The border is drawn over the fill, so a full bar keeps it.
+- Fill: the state's role colour, full strength. Radius 4.
 - The fill is clipped to the track, so at 0–3 % it is a thin sliver, never a round blob.
 - Text inside: `caption`, centred: the strong text colour over the track, and white or
   near-black (whichever contrasts more, `theme::text_on`) over the fill. In rows: `42.5%`, or the
@@ -309,7 +315,7 @@ ready): `theme::banner(ui, role, text, action)`.
 
 ### 5.8 Empty states
 
-`theme::empty(ui, text)`: centred, `body`, weak, one or two short lines that say what
+`theme::empty(ui, text)`: centred across, 24 px from the top, `body`, weak, one or two short lines that say what
 is missing and how to fill it ("No torrents yet. Drop a .torrent file here, or click
 “+ Add torrent”.").
 

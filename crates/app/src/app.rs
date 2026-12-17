@@ -2327,11 +2327,20 @@ fn shot(ctx: &egui::Context) {
     DONE.store(true, Ordering::Relaxed);
     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(
         move |img| {
-            let Ok(file) = std::fs::File::create(&path) else { return };
+            // Written next to it and renamed when complete, so a reader never sees half a file.
+            let partial = format!("{path}.partial");
+            let Ok(file) = std::fs::File::create(&partial) else {
+                return;
+            };
             let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), img.width() as u32, img.height() as u32);
             encoder.set_color(png::ColorType::Rgba);
-            if let Ok(mut writer) = encoder.write_header() {
-                let _ = writer.write_image_data(img.as_raw());
+            let written = encoder
+                .write_header()
+                .is_ok_and(|mut writer| writer.write_image_data(img.as_raw()).is_ok() && writer.finish().is_ok());
+            if written {
+                let _ = std::fs::rename(&partial, &path);
+            } else {
+                let _ = std::fs::remove_file(&partial);
             }
         },
     )));

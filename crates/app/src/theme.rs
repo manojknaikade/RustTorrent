@@ -335,19 +335,15 @@ pub fn progress(ui: &mut egui::Ui, fraction: f32, fill: Color32, height: f32, te
         let rest = Rect::from_min_max(egui::pos2(edge, rect.top()), rect.max);
         // The inset colour is white in the light theme: a thin border keeps the track
         // visible on a white row.
+        // Drawn after the fill, so the fill never covers it.
         let border = visuals.widgets.noninteractive.bg_stroke;
-        painter.rect(
-            rect,
-            RADIUS_BAR,
-            visuals.extreme_bg_color,
-            border,
-            egui::StrokeKind::Inside,
-        );
+        painter.rect_filled(rect, RADIUS_BAR, visuals.extreme_bg_color);
         if fraction > 0.0 {
             painter
                 .with_clip_rect(done.intersect(clip))
                 .rect_filled(rect, RADIUS_BAR, fill);
         }
+        painter.rect_stroke(rect, RADIUS_BAR, border, egui::StrokeKind::Inside);
         if let Some(text) = text {
             let galley = painter.layout_no_wrap(text, font::caption(), Color32::PLACEHOLDER);
             let pos = rect.center() - galley.size() / 2.0;

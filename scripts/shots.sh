@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Takes the test pictures of every screen (docs/visual-design-plan.md, B.0) in both
-# themes, to compare the UI before and after a change. Pictures are not committed.
+# Takes the test pictures of the app's screens (docs/visual-design.md) in both themes, to
+# compare the UI before and after a change. Pictures are not committed.
 #
 # Usage: scripts/shots.sh <out-dir>   (from any folder)
 #
@@ -33,9 +33,18 @@ timeout=20
 echo "Building with the shot feature…"
 (cd "$root" && cargo build -p rusttorrent --features shot)
 
-# A fresh throwaway data folder each time.
-rm -rf "$work"
+# A fresh throwaway data folder each time. An earlier run leaves a marker in it; a .work
+# folder without one is someone else's, so it is left alone.
+marker="$work/.rusttorrent-shots"
+if [ -e "$work" ]; then
+    if [ ! -f "$marker" ]; then
+        echo "$work exists and was not made by this script; remove it or choose another folder." >&2
+        exit 1
+    fi
+    rm -rf "$work"
+fi
 mkdir -p "$data" "$dl" "$torrents"
+touch "$marker"
 
 # Sample torrents: a and c have their files in dl (so they finish checking and seed),
 # b's files are missing (so it stays downloading, and is the one shown in the add dialog).
@@ -138,7 +147,7 @@ shot() {
     shift 2
     local file
     file="$out/$theme-$(printf '%s' "$name" | tr ' ' '-' | tr '[:upper:]' '[:lower:]').png"
-    rm -f "$file"
+    rm -f "$file" "$file.partial"
     env RUSTTORRENT_DATA_DIR="$data" RUSTTORRENT_SHOT="$file" RUSTTORRENT_SHOT_THEME="$theme" \
         RUSTTORRENT_SHOT_AFTER="$after" "$@" "$app" >>"$work/shots.out" 2>&1 &
     pid=$!
@@ -147,8 +156,7 @@ shot() {
         sleep 0.5
         waited=$((waited + 1))
     done
-    # The file appears as it is written: give the writer a moment to finish.
-    sleep 0.5
+    # The app writes <file>.partial and renames it when complete, so <file> is whole.
     stop
     if [ -s "$file" ]; then
         taken=$((taken + 1))

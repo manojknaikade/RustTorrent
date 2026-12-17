@@ -137,7 +137,7 @@ impl CreateDialog {
                 ui.add_space(crate::theme::space::S);
             }
             if let Some(e) = &self.error {
-                ui.label(RichText::new(format!("Could not create it: {e}")).color(crate::theme::palette(ui).danger));
+                crate::theme::error_note(ui, format!("Could not create it: {e}"));
                 ui.add_space(crate::theme::space::S);
             }
             crate::theme::button_row(ui, |ui| {
