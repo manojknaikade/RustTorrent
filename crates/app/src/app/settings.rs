@@ -228,27 +228,30 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
         .exact_size(200.0)
         .frame(nav)
         .show(ui, |ui| {
-            for (group, pages) in GROUPS {
-                // Normal-size text with room around it: small capitals read as cramped.
-                ui.horizontal(|ui| {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(*group).size(13.0).strong().weak());
-                });
-                ui.add_space(4.0);
-                for &(page, name) in *pages {
-                    let mut button =
-                        egui::Button::selectable(d.page == page, name).min_size(egui::vec2(ui.available_width(), 28.0));
-                    if bad.contains(&page) {
-                        button = button.right_text(RichText::new("!").strong().color(red));
-                    } else {
-                        button = button.right_text("");
+            // Scrolls when the window is shorter than the list.
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                for (group, pages) in GROUPS {
+                    // Normal-size text with room around it: small capitals read as cramped.
+                    ui.horizontal(|ui| {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(*group).size(13.0).strong().weak());
+                    });
+                    ui.add_space(4.0);
+                    for &(page, name) in *pages {
+                        let mut button = egui::Button::selectable(d.page == page, name)
+                            .min_size(egui::vec2(ui.available_width(), 28.0));
+                        if bad.contains(&page) {
+                            button = button.right_text(RichText::new("!").strong().color(red));
+                        } else {
+                            button = button.right_text("");
+                        }
+                        if ui.add(button).clicked() {
+                            d.page = page;
+                        }
                     }
-                    if ui.add(button).clicked() {
-                        d.page = page;
-                    }
+                    ui.add_space(14.0);
                 }
-                ui.add_space(14.0);
-            }
+            });
         });
 
     let buttons = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(14, 10));

@@ -550,7 +550,11 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let s = &self.snap.settings;
                 if limits::status(ui, &self.core, &self.snap) {
-                    self.limits = Some(limits::LimitsDialog::of(&self.snap));
+                    // An open window keeps the changes not saved yet and comes to the front.
+                    match self.limits {
+                        Some(_) => limits::focus(ui.ctx()),
+                        None => self.limits = Some(limits::LimitsDialog::of(&self.snap)),
+                    }
                 }
                 if self.snap.schedule_off {
                     let text = format!(

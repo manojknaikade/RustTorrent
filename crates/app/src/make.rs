@@ -154,7 +154,11 @@ impl CreateDialog {
             // Progress arrives once a second; keep the bar moving without input.
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        close || (!working && closing)
+        // Closing the window while a torrent is being made stops making it, as Cancel does.
+        if working && closing {
+            core.send(Command::CancelCreate);
+        }
+        close || closing
     }
 
     fn form(&mut self, ui: &mut egui::Ui) {

@@ -11,6 +11,13 @@ pub(super) struct LimitsDialog {
     limits: LimitSettings,
 }
 
+const ID: &str = "limits-window";
+
+/// Brings the Limits window to the front.
+pub(super) fn focus(ctx: &egui::Context) {
+    crate::window::focus(ctx, ID);
+}
+
 impl LimitsDialog {
     pub(super) fn of(snap: &Snapshot) -> Self {
         Self {
@@ -22,7 +29,7 @@ impl LimitsDialog {
     pub(super) fn show(&mut self, ctx: &egui::Context, core: &Core) -> bool {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
-        let ((), closing) = crate::window::dialog(ctx, "limits-window", "Limits", 460.0, |ui| {
+        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", 460.0, |ui| {
             ui.label(RichText::new("Slow mode: speed limits in KiB/s. 0 means no limit.").weak());
             egui::Grid::new("slow")
                 .num_columns(2)
