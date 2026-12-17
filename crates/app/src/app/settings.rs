@@ -155,6 +155,11 @@ impl SettingsDialog {
         }
     }
 
+    /// The look chosen in the window, shown at once though not saved yet.
+    pub(super) fn theme(&self) -> rusttorrent_core::Theme {
+        self.comfort.theme
+    }
+
     /// What in the remote-control settings stops them from being saved.
     fn remote_problem(&self, snap: &Snapshot) -> Option<&'static str> {
         let typed = self.remote_password.chars().count();
@@ -199,6 +204,8 @@ fn first_page() -> Page {
 #[derive(Default)]
 pub(super) struct Outcome {
     pub close: bool,
+    /// Closed by Save (`close` is set too).
+    pub saved: bool,
     pub open_stats: bool,
     pub open_log: bool,
 }
@@ -264,6 +271,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                 if ui.add_enabled(problem.is_none(), save).clicked() {
                     save_all(d, core, snap);
                     out.close = true;
+                    out.saved = true;
                 }
                 if ui.button("Cancel").clicked() {
                     out.close = true;

@@ -1614,8 +1614,20 @@ impl App {
 
         if let Some(dialog) = &mut self.settings {
             let out = settings::show(dialog, ctx, &self.core, &self.snap);
+            // The look chosen shows at once. Cancel goes back to the saved one; after
+            // Save the choice stays shown until the saved settings carry it.
+            let chosen = dialog.theme();
+            let preview = (chosen != self.snap.settings.comfort.theme).then_some(chosen);
+            if self.extras.preview_theme != preview {
+                self.extras.preview_theme = preview;
+                ctx.request_repaint();
+            }
             if out.close {
                 self.settings = None;
+                if !out.saved {
+                    self.extras.preview_theme = None;
+                    ctx.request_repaint();
+                }
             }
             if out.open_stats {
                 self.extras.open_stats();

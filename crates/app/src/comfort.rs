@@ -67,6 +67,9 @@ pub struct Extras {
     power_error: Option<String>,
     pub stats: bool,
     pub log: Option<LogView>,
+    /// A look to show in place of the saved one: the one chosen in an open Settings
+    /// window, or just saved and not in the settings yet.
+    pub preview_theme: Option<Theme>,
     /// A window asked for while already open, to bring to the front.
     raise: Option<&'static str>,
 }
@@ -80,7 +83,11 @@ impl Extras {
     /// Runs before each frame, and also while the window is hidden.
     pub fn logic(&mut self, ctx: &egui::Context, snap: &Snapshot) {
         let c = &snap.settings.comfort;
-        let theme = shot_theme().unwrap_or(c.theme);
+        // A saved choice is in the settings now, so it needs no preview.
+        if self.preview_theme == Some(c.theme) {
+            self.preview_theme = None;
+        }
+        let theme = shot_theme().or(self.preview_theme).unwrap_or(c.theme);
         if self.theme != Some(theme) {
             ctx.set_theme(match theme {
                 Theme::Dark => egui::ThemePreference::Dark,
