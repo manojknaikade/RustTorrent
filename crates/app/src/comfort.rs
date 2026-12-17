@@ -67,14 +67,20 @@ pub struct Extras {
     power_error: Option<String>,
     pub stats: bool,
     pub log: Option<LogView>,
-    /// A look to show in place of the saved one: the one chosen in an open Settings
-    /// window, or just saved and not in the settings yet.
+    /// The look chosen in the open Settings window, shown before it is saved.
     pub preview_theme: Option<Theme>,
+    /// A look just saved, shown until the settings carry it (they arrive a moment later).
+    pub saved_theme: Option<Theme>,
     /// A window asked for while already open, to bring to the front.
     raise: Option<&'static str>,
 }
 
 impl Extras {
+    /// The look saved last: one just saved, else the one in the settings.
+    pub fn theme_saved(&self, snap: &Snapshot) -> Theme {
+        self.saved_theme.unwrap_or(snap.settings.comfort.theme)
+    }
+
     /// Set once "when all downloads finish: quit" has closed the window.
     pub fn closing(&self) -> bool {
         self.closing
@@ -83,11 +89,11 @@ impl Extras {
     /// Runs before each frame, and also while the window is hidden.
     pub fn logic(&mut self, ctx: &egui::Context, snap: &Snapshot) {
         let c = &snap.settings.comfort;
-        // A saved choice is in the settings now, so it needs no preview.
-        if self.preview_theme == Some(c.theme) {
-            self.preview_theme = None;
+        // The look saved last is in the settings now.
+        if self.saved_theme == Some(c.theme) {
+            self.saved_theme = None;
         }
-        let theme = shot_theme().or(self.preview_theme).unwrap_or(c.theme);
+        let theme = shot_theme().or(self.preview_theme).unwrap_or(self.theme_saved(snap));
         if self.theme != Some(theme) {
             ctx.set_theme(match theme {
                 Theme::Dark => egui::ThemePreference::Dark,

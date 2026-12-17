@@ -1471,11 +1471,19 @@ impl App {
         }
     }
 
+    /// A Settings window showing the settings as saved, the look saved a moment ago
+    /// included though the settings may not carry it yet.
+    fn new_settings(&self) -> SettingsDialog {
+        let mut dialog = SettingsDialog::of(&self.snap.settings);
+        dialog.set_theme(self.extras.theme_saved(&self.snap));
+        dialog
+    }
+
     /// Opens the Settings window, or brings it to the front when it is open already.
     fn open_settings(&mut self, ctx: &egui::Context) {
         match self.settings {
             Some(_) => settings::focus(ctx),
-            None => self.settings = Some(SettingsDialog::of(&self.snap.settings)),
+            None => self.settings = Some(self.new_settings()),
         }
     }
 
@@ -1614,20 +1622,21 @@ impl App {
 
         if let Some(dialog) = &mut self.settings {
             let out = settings::show(dialog, ctx, &self.core, &self.snap);
-            // The look chosen shows at once. Cancel goes back to the saved one; after
-            // Save the choice stays shown until the saved settings carry it.
+            // The look chosen shows at once. Cancel goes back to the saved one; Save
+            // keeps it shown until the settings carry it.
             let chosen = dialog.theme();
-            let preview = (chosen != self.snap.settings.comfort.theme).then_some(chosen);
+            let preview = (chosen != self.extras.theme_saved(&self.snap)).then_some(chosen);
             if self.extras.preview_theme != preview {
                 self.extras.preview_theme = preview;
                 ctx.request_repaint();
             }
             if out.close {
                 self.settings = None;
-                if !out.saved {
-                    self.extras.preview_theme = None;
-                    ctx.request_repaint();
+                if out.saved {
+                    self.extras.saved_theme = Some(chosen);
                 }
+                self.extras.preview_theme = None;
+                ctx.request_repaint();
             }
             if out.open_stats {
                 self.extras.open_stats();
@@ -2144,7 +2153,7 @@ impl App {
                     } else if wanted == "log" {
                         self.extras.open_log();
                     } else {
-                        self.settings = Some(SettingsDialog::of(&self.snap.settings));
+                        self.settings = Some(self.new_settings());
                     }
                 }
             }

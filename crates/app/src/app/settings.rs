@@ -160,6 +160,10 @@ impl SettingsDialog {
         self.comfort.theme
     }
 
+    pub(super) fn set_theme(&mut self, theme: rusttorrent_core::Theme) {
+        self.comfort.theme = theme;
+    }
+
     /// What in the remote-control settings stops them from being saved.
     fn remote_problem(&self, snap: &Snapshot) -> Option<&'static str> {
         let typed = self.remote_password.chars().count();
