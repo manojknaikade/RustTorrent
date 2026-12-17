@@ -72,7 +72,7 @@ pub fn page(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remote_
         );
     }
     if let Some(problem) = form.problem(interface) {
-        ui.label(RichText::new(problem).small().color(crate::theme::palette(ui).danger));
+        crate::theme::error_note(ui, problem);
     }
     ui.add_space(crate::theme::space::S);
     body(ui, form, snap);

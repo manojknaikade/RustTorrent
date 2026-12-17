@@ -619,11 +619,10 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         ui.checkbox(&mut d.remote_https, "Use HTTPS");
     });
     ui.add_space(theme::space::XS);
-    let red = crate::theme::palette(ui).danger;
     if let Some(problem) = d.remote_problem(snap) {
-        ui.label(RichText::new(problem).small().color(red));
+        crate::theme::error_note(ui, problem);
     } else if let Some(error) = &snap.remote_error {
-        ui.label(RichText::new(error).small().color(red));
+        crate::theme::error_note(ui, error);
     } else if snap.remote_on {
         section(ui, "Addresses");
         let port = snap.settings.remote.port;

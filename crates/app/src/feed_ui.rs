@@ -21,7 +21,7 @@ pub(crate) fn problem(ui: &mut egui::Ui, feed: &Feed) -> bool {
     match feed.rule() {
         Ok(_) => false,
         Err(e) => {
-            ui.label(RichText::new(e).small().color(crate::theme::palette(ui).danger));
+            crate::theme::error_note(ui, e);
             true
         }
     }

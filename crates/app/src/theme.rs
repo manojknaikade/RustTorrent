@@ -2,10 +2,6 @@
 //! every window shares. `docs/visual-design.md` says when to use each; nothing else in
 //! the app picks a colour, a text size or a spacing number of its own.
 
-// Helpers are adopted screen by screen (docs/visual-design-plan.md); the last phase
-// removes this.
-#![allow(dead_code)]
-
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, TextStyle, Vec2};
 use rusttorrent_core::State;
 

@@ -159,7 +159,7 @@ impl AddQueue {
             match found {
                 Some(f) if f.ready && f.error.is_some() => {
                     let error = f.error.clone().unwrap_or_default();
-                    ui.label(RichText::new(error).small().color(crate::theme::palette(ui).danger));
+                    crate::theme::error_note(ui, error);
                     crate::theme::note(ui, "It can still be added. All files will be downloaded.");
                 }
                 Some(f) if f.ready => {

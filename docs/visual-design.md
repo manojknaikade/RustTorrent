@@ -7,15 +7,15 @@ is wrong unless the change to this file is part of the same pull request.
 The goal is one app, not a set of screens: the same text sizes, colours, spacing, buttons
 and window layout wherever the user looks, in the dark and the light theme alike.
 
-The plan that brings today's code in line with this guideline is in
-[visual-design-plan.md](visual-design-plan.md).
+`scripts/check-design.sh` (run in CI) catches hard-coded colours, sizes, fonts and
+in-window dialogs; `scripts/shots.sh <dir>` pictures every screen in both themes.
 
 ---
 
 ## 1. Principles
 
-1. **One source of truth.** Sizes, colours, spacing and radii come from `crates/app/src/theme.rs`
-   (see the plan, phase 1). No `Color32::from_rgb`, `.size(n)`, `FontId::proportional(n)`
+1. **One source of truth.** Sizes, colours, spacing and radii come from `crates/app/src/theme.rs`.
+   No `Color32::from_rgb`, `.size(n)`, `FontId::proportional(n)`
    or bare spacing numbers anywhere else. If a value is missing, add a token; do not inline it.
 2. **Meaning, not paint.** Code asks for a role (`danger`, `section`, `caption`), never a
    colour or size. The theme decides what that role looks like in dark and light.
@@ -211,7 +211,8 @@ Grids:
 |-------|--------|
 | Buttons, fields, selectable items, progress bars | egui widget default (4) |
 | Windows, menus, popups | egui default (6) |
-| Painted strips, graph background, legend swatches | 3 (`theme::RADIUS_PAINT`) |
+| Painted strips, graph background | 3 (`theme::RADIUS_PAINT`) |
+| Legend swatches (9 × 9) | 2 |
 
 Strokes: 1 px for separators and borders, 1.5 px for graph lines, 1 px dashed for peaks.
 
@@ -266,8 +267,7 @@ and menu headers (`Change ▾`) have no ellipsis.
 
 - Lists of many rows with columns use `egui_extras::TableBuilder`, striped. Row height:
   26 in the torrent list (it holds a progress bar), 20 in the peers and files lists.
-  (The files list is a scrolled set of `horizontal` rows today; it moves to a table in
-  the plan, with the name column first and size, progress and priority after it.)
+  The files list puts the name first, then size, progress, priority and actions.
 - Column headers: `body`, strong colour, 24 high; the sorted column shows ` ▲`/` ▼`
   after its name.
 - Numbers line up on the right in their column; text lines up on the left.
@@ -367,7 +367,7 @@ is missing and how to fill it ("No torrents yet. Drop a .torrent file here, or c
 ## 7. Checklist for any UI change
 
 1. No new `Color32::from_rgb`, `.size(`, `FontId::`, or spacing number outside
-   `theme.rs` (`scripts/check-design.sh` checks this once the plan's phase 7 is done).
+   `theme.rs` (`scripts/check-design.sh` checks this).
 2. Every heading is `title` or `section`; every help line is a note; every error uses
    `danger`.
 3. Dialog: right width class, 16 padding, button row as in 5.1, opened through

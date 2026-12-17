@@ -452,7 +452,7 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
     }
     let visuals = ui.visuals();
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 3.0, visuals.extreme_bg_color);
+    painter.rect_filled(rect, crate::theme::RADIUS_PAINT, visuals.extreme_bg_color);
     let series = speeds.series(now(), HISTORY_SECS);
     let (peak_down, peak_up) = peaks(&series);
     let peak = peak_down.max(peak_up);
@@ -658,7 +658,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
         ui.horizontal(|ui| {
             ui.add_sized([LABEL_W, H], egui::Label::new(RichText::new(label).small().weak()));
             let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), H), Sense::hover());
-            ui.painter().rect_filled(rect, 2.0, empty);
+            ui.painter().rect_filled(rect, crate::theme::RADIUS_PAINT, empty);
             (rect, response)
         })
         .inner
@@ -796,7 +796,7 @@ pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
     if cfg!(target_os = "macos") {
         ui.checkbox(&mut c.notify_finished, "Show a notification");
         if let Some(problem) = sys::notification_problem().filter(|_| c.notify_finished) {
-            ui.label(RichText::new(problem).small().color(crate::theme::palette(ui).warning));
+            crate::theme::warning_note(ui, problem);
         }
     }
     ui.horizontal(|ui| {

@@ -1,4 +1,4 @@
 - Check with `cargo clippy --workspace --all-targets -- -D warnings`, as CI does.
 - Build the Mac app with `./scripts/bundle-macos.sh`, passing extra cargo arguments after the script name.
 - Enable the `shot` feature only for testing, since it exists just to save window pictures.
-- Before changing anything the window draws, read `docs/visual-design.md` and follow it; `docs/visual-design-plan.md` lists the work still to do to bring the app in line.
+- Before changing anything the window draws, read `docs/visual-design.md` and follow it.

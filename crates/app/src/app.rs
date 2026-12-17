@@ -1825,7 +1825,7 @@ impl App {
                                     .spacing(crate::theme::FORM_GRID)
                                     .show(ui, |ui| {
                                         let line = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
-                                            ui.label(RichText::new(label).weak());
+                                            ui.label(label);
                                             ui.add(
                                                 egui::TextEdit::singleline(text)
                                                     .hint_text(hint)
