@@ -1181,8 +1181,6 @@ dependencies = [
 [[package]]
 name = "eframe"
 version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c5642501a65ca657d05f00c643a5c14ff2346cb3818032bfe23d58e1f8e5f84"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -4379,7 +4377,7 @@ dependencies = [
 
 [[package]]
 name = "rusttorrent"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -4394,7 +4392,7 @@ dependencies = [
 
 [[package]]
 name = "rusttorrent-core"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "anyhow",
  "chrono",

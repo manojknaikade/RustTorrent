@@ -189,80 +189,76 @@ impl Extras {
         // shuts them), so they can be moved anywhere.
         let mut close_stats = false;
         if self.stats {
-            let ((), close) = crate::window::show(
-                ctx,
-                STATS_ID,
-                "Statistics",
-                [[480.0, 450.0], [480.0, 420.0]],
-                true,
-                |ui| {
-                    ui.label(crate::theme::section_heading("Speed over the last 5 minutes"));
-                    ui.add_space(crate::theme::space::XS);
-                    speed_graph(ui, &snap.speeds, Vec2::new(440.0, 140.0), true);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("↓ download").color(crate::theme::palette(ui).down()));
-                        ui.label(RichText::new("↑ upload").color(crate::theme::palette(ui).up()));
-                        ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
+            // A dialog: as tall as its contents, which are all of a fixed size, so there is
+            // nothing to gain by resizing it.
+            let ((), close) = crate::window::dialog(ctx, STATS_ID, "Statistics", crate::theme::DIALOG_M, |ui| {
+                ui.label(crate::theme::section_heading("Speed over the last 5 minutes"));
+                ui.add_space(crate::theme::space::XS);
+                let graph = Vec2::new(ui.available_width(), 140.0);
+                speed_graph(ui, &snap.speeds, graph, true);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("↓ download").color(crate::theme::palette(ui).down()));
+                    ui.label(RichText::new("↑ upload").color(crate::theme::palette(ui).up()));
+                    ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
+                });
+                crate::theme::section(ui, "Since RustTorrent was started this time");
+                egui::Grid::new("this_run")
+                    .num_columns(2)
+                    .spacing(crate::theme::FACTS_GRID)
+                    .show(ui, |ui| {
+                        let (d, u) = snap.run_peak;
+                        for (k, v, c) in [
+                            ("Peak download", d, crate::theme::palette(ui).down()),
+                            ("Peak upload", u, crate::theme::palette(ui).up()),
+                        ] {
+                            ui.label(RichText::new(k).weak());
+                            ui.label(RichText::new(format::speed(v)).color(c));
+                            ui.end_row();
+                        }
                     });
-                    crate::theme::section(ui, "Since RustTorrent was started this time");
-                    egui::Grid::new("this_run")
-                        .num_columns(2)
-                        .spacing(crate::theme::FACTS_GRID)
-                        .show(ui, |ui| {
-                            let (d, u) = snap.run_peak;
-                            for (k, v, c) in [
-                                ("Peak download", d, crate::theme::palette(ui).down()),
-                                ("Peak upload", u, crate::theme::palette(ui).up()),
-                            ] {
-                                ui.label(RichText::new(k).weak());
-                                ui.label(RichText::new(format::speed(v)).color(c));
-                                ui.end_row();
+                crate::theme::section(ui, "Since RustTorrent was first started");
+                let a = &snap.all_time;
+                let running = a.running_secs + now().saturating_sub(snap.running_since);
+                egui::Grid::new("all_time")
+                    .num_columns(2)
+                    .spacing(crate::theme::FACTS_GRID)
+                    .show(ui, |ui| {
+                        let peak = |bps: u64, at: u64| {
+                            if bps == 0 {
+                                "–".to_owned()
+                            } else {
+                                format!("{}  ({})", format::speed(bps), rusttorrent_core::make::date_text(at))
                             }
-                        });
-                    crate::theme::section(ui, "Since RustTorrent was first started");
-                    let a = &snap.all_time;
-                    let running = a.running_secs + now().saturating_sub(snap.running_since);
-                    egui::Grid::new("all_time")
-                        .num_columns(2)
-                        .spacing(crate::theme::FACTS_GRID)
-                        .show(ui, |ui| {
-                            let peak = |bps: u64, at: u64| {
-                                if bps == 0 {
-                                    "–".to_owned()
-                                } else {
-                                    format!("{}  ({})", format::speed(bps), rusttorrent_core::make::date_text(at))
-                                }
-                            };
-                            for (k, v, c) in [
-                                ("Downloaded", format::bytes(a.downloaded), None),
-                                ("Uploaded", format::bytes(a.uploaded), None),
-                                ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
-                                (
-                                    "Peak download",
-                                    peak(a.peak_down, a.peak_down_at),
-                                    Some(crate::theme::palette(ui).down()),
-                                ),
-                                (
-                                    "Peak upload",
-                                    peak(a.peak_up, a.peak_up_at),
-                                    Some(crate::theme::palette(ui).up()),
-                                ),
-                                ("Time running", format::duration(running), None),
-                            ] {
-                                ui.label(RichText::new(k).weak());
-                                ui.label(match c {
-                                    Some(c) => RichText::new(v).color(c),
-                                    None => RichText::new(v),
-                                });
-                                ui.end_row();
-                            }
-                        });
-                    ui.add_space(crate::theme::space::S);
-                    if ui.button("Show log…").clicked() {
-                        open_log = true;
-                    }
-                },
-            );
+                        };
+                        for (k, v, c) in [
+                            ("Downloaded", format::bytes(a.downloaded), None),
+                            ("Uploaded", format::bytes(a.uploaded), None),
+                            ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
+                            (
+                                "Peak download",
+                                peak(a.peak_down, a.peak_down_at),
+                                Some(crate::theme::palette(ui).down()),
+                            ),
+                            (
+                                "Peak upload",
+                                peak(a.peak_up, a.peak_up_at),
+                                Some(crate::theme::palette(ui).up()),
+                            ),
+                            ("Time running", format::duration(running), None),
+                        ] {
+                            ui.label(RichText::new(k).weak());
+                            ui.label(match c {
+                                Some(c) => RichText::new(v).color(c),
+                                None => RichText::new(v),
+                            });
+                            ui.end_row();
+                        }
+                    });
+                ui.add_space(crate::theme::space::S);
+                if ui.button("Show log…").clicked() {
+                    open_log = true;
+                }
+            });
             close_stats = close;
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
