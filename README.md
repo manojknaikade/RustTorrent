@@ -164,7 +164,7 @@ What protects it:
 - `crates/core` holds every rule of the app and talks to the torrent engine ([librqbit](https://github.com/ikatson/rqbit)). It has no window code.
 - `crates/app` is the desktop window, drawn with [egui](https://github.com/emilk/egui).
 - `spikes/` holds the small experiments that were run before the design was settled.
-- [docs/visual-design.md](docs/visual-design.md) is the guide to how the window looks. The sizes, colours and shared widgets it describes live in `crates/app/src/theme.rs`. `scripts/check-design.sh` (run in CI) looks at every `.rs` file in `crates/app/src` except `theme.rs` and fails on `Color32::from_rgb`, `from_rgba` and `from_gray`; `.size(<number>)`; `FontId::new`, `proportional` and `monospace`; a number in `add_space`, `inner_margin` or `Margin::same`; and `Window::new` or `Modal::new`. Other forms are not caught. `scripts/shots.sh <folder>` takes pictures of the screens in both themes.
+- [docs/visual-design.md](docs/visual-design.md) is the guide to how the window looks. The sizes, colours and shared widgets it describes live in `crates/app/src/theme.rs`. `scripts/check-design.sh` (run in CI) looks at every `.rs` file in `crates/app/src` except `theme.rs` and fails on `Color32::from_rgb`, `from_rgba` and `from_gray`; `.size(<number>)`; `FontId::new`, `proportional` and `monospace`; a number in `add_space`, `inner_margin` or `Margin::same`; and `Window::new` or `Modal::new`. A line is let through when it or the line above has a `// design: allow` comment saying why. Other forms are not caught. `scripts/shots.sh <folder>` takes pictures of the screens in both themes.
 
 ```bash
 cargo test --workspace
