@@ -199,7 +199,7 @@ Grids:
 | Dialog width S — confirm, rename, name | 380 |
 | Dialog width M — forms (Add torrent, Limits) | 480 |
 | Dialog width L — lists (Add choices, Create torrent, Feeds) | 560 |
-| Statistics | 480 × 450 |
+| Statistics | dialog width M, height follows contents |
 | Log | 680 × 420 |
 | Control height | egui `interact_size.y` (20) |
 | Settings nav item | 28 high |
@@ -349,7 +349,8 @@ is missing and how to fill it ("No torrents yet. Drop a .torrent file here, or c
 ### 5.12 Windows
 
 - Any dialog: `crate::window::dialog(ctx, id, title, width, body)` with a width from 4.2.
-- Settings, Statistics, Log: `crate::window::show`.
+- Statistics: `crate::window::dialog`, width M; its contents have a fixed size.
+- Settings, Log: `crate::window::show`.
 - The window title is the dialog's question or name ("Remove torrent?", "Create torrent");
   the body does not repeat it as a heading.
 - No `egui::Window` or `egui::Modal` for app dialogs. (Exception allowed only while a

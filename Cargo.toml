@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/app"]
-exclude = ["spikes"]
+exclude = ["spikes", "vendor"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.16.1"
 edition = "2021"
 license = "MIT"
 
@@ -77,3 +77,9 @@ opt-level = "s"
 # https://github.com/manojknaikade/rqbit/tree/rusttorrent
 [patch.crates-io]
 librqbit = { git = "https://github.com/manojknaikade/rqbit", rev = "3d904fd1319be9497c99d28b84b17d1e32352804" }
+# eframe 0.37.0 (MIT OR Apache-2.0) as published, with one change in
+# src/native/run.rs: a window of its own (an immediate viewport, such as Settings or the
+# Log) is painted in its own redraw instead of on a later display cycle, so resizing it
+# no longer stutters. Drop this when eframe does the same; upgrading eframe means copying
+# the new version here and making the change again.
+eframe = { path = "vendor/eframe" }
