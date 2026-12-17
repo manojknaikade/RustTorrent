@@ -301,8 +301,13 @@ pub fn progress(ui: &mut egui::Ui, fraction: f32, fill: Color32, height: f32, te
         let painter = ui.painter();
         painter.rect_filled(rect, RADIUS_BAR, visuals.extreme_bg_color);
         if fraction > 0.0 {
-            let done = Rect::from_min_max(rect.min, egui::pos2(rect.left() + rect.width() * fraction, rect.bottom()));
-            painter.with_clip_rect(done.intersect(painter.clip_rect())).rect_filled(rect, RADIUS_BAR, fill);
+            let done = Rect::from_min_max(
+                rect.min,
+                egui::pos2(rect.left() + rect.width() * fraction, rect.bottom()),
+            );
+            painter
+                .with_clip_rect(done.intersect(painter.clip_rect()))
+                .rect_filled(rect, RADIUS_BAR, fill);
         }
         if let Some(text) = text {
             painter.text(
