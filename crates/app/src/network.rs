@@ -74,7 +74,7 @@ pub fn page(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remote_
         );
     }
     if let Some(problem) = form.problem(interface) {
-        ui.label(RichText::new(problem).small().color(ui.visuals().error_fg_color));
+        ui.label(RichText::new(problem).small().color(crate::theme::palette(ui).danger));
     }
     ui.add_space(8.0);
     body(ui, form, snap);

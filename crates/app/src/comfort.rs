@@ -2,11 +2,12 @@
 //! the theme, and what happens when downloads finish. `app.rs` calls in here.
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2};
 use rusttorrent_core::comfort::HISTORY_SECS;
 use rusttorrent_core::{format, ComfortSettings, PieceMap, Snapshot, SpeedHistory, State, Theme, WhenAllDone};
+
+use crate::theme::Palette;
 
 #[cfg(target_os = "macos")]
 use crate::mac_extras as sys;
@@ -22,22 +23,6 @@ mod sys {
     pub struct Awake;
     impl Awake {
         pub fn hold(&mut self, _on: bool) {}
-    }
-}
-
-/// Set while the light theme is showing, so colours can be made darker to stay readable.
-static LIGHT: AtomicBool = AtomicBool::new(false);
-
-/// Makes a colour darker when the light theme is showing.
-pub fn ink(c: Color32) -> Color32 {
-    if LIGHT.load(Ordering::Relaxed) {
-        Color32::from_rgb(
-            (c.r() as f32 * 0.72) as u8,
-            (c.g() as f32 * 0.72) as u8,
-            (c.b() as f32 * 0.72) as u8,
-        )
-    } else {
-        c
     }
 }
 
@@ -102,7 +87,6 @@ impl Extras {
             });
             self.theme = Some(theme);
         }
-        LIGHT.store(ctx.theme() == egui::Theme::Light, Ordering::Relaxed);
         if !snap.ready {
             return;
         }
@@ -245,8 +229,8 @@ impl Extras {
                     ui.label(RichText::new("Speed over the last 5 minutes").weak());
                     speed_graph(ui, &snap.speeds, Vec2::new(440.0, 140.0), true);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("↓ download").color(ink(DOWN)));
-                        ui.label(RichText::new("↑ upload").color(ink(UP)));
+                        ui.label(RichText::new("↓ download").color(crate::theme::palette(ui).down()));
+                        ui.label(RichText::new("↑ upload").color(crate::theme::palette(ui).up()));
                         ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
                     });
                     ui.add_space(8.0);
@@ -256,9 +240,12 @@ impl Extras {
                         .spacing([24.0, 4.0])
                         .show(ui, |ui| {
                             let (d, u) = snap.run_peak;
-                            for (k, v, c) in [("Peak download", d, DOWN), ("Peak upload", u, UP)] {
+                            for (k, v, c) in [
+                                ("Peak download", d, crate::theme::palette(ui).down()),
+                                ("Peak upload", u, crate::theme::palette(ui).up()),
+                            ] {
                                 ui.label(RichText::new(k).weak());
-                                ui.label(RichText::new(format::speed(v)).color(ink(c)));
+                                ui.label(RichText::new(format::speed(v)).color(c));
                                 ui.end_row();
                             }
                         });
@@ -281,13 +268,21 @@ impl Extras {
                                 ("Downloaded", format::bytes(a.downloaded), None),
                                 ("Uploaded", format::bytes(a.uploaded), None),
                                 ("Ratio", format::ratio(a.uploaded, a.downloaded), None),
-                                ("Peak download", peak(a.peak_down, a.peak_down_at), Some(DOWN)),
-                                ("Peak upload", peak(a.peak_up, a.peak_up_at), Some(UP)),
+                                (
+                                    "Peak download",
+                                    peak(a.peak_down, a.peak_down_at),
+                                    Some(crate::theme::palette(ui).down()),
+                                ),
+                                (
+                                    "Peak upload",
+                                    peak(a.peak_up, a.peak_up_at),
+                                    Some(crate::theme::palette(ui).up()),
+                                ),
                                 ("Time running", format::duration(running), None),
                             ] {
                                 ui.label(RichText::new(k).weak());
                                 ui.label(match c {
-                                    Some(c) => RichText::new(v).color(ink(c)),
+                                    Some(c) => RichText::new(v).color(c),
                                     None => RichText::new(v),
                                 });
                                 ui.end_row();
@@ -424,9 +419,6 @@ fn reveal_file(path: &Path) {
     let _ = command.spawn();
 }
 
-const DOWN: Color32 = Color32::from_rgb(64, 156, 255);
-const UP: Color32 = Color32::from_rgb(52, 199, 123);
-
 /// Gives a widget drawn with glyphs or shapes a name VoiceOver can read.
 pub fn name(response: &egui::Response, kind: egui::Role, text: impl Into<String>) {
     let text = text.into();
@@ -476,7 +468,8 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
             inner.bottom() - inner.height() * (v as f32 / top),
         )
     };
-    let (down, up) = (ink(DOWN), ink(UP));
+    let p = crate::theme::palette_of(visuals);
+    let (down, up) = (p.down(), p.up());
 
     // The area under the download line, then both lines.
     let mut mesh = egui::Mesh::default();
@@ -573,22 +566,22 @@ pub fn sparkline(ui: &mut egui::Ui, extras: &mut Extras, snap: &Snapshot) {
 }
 
 /// The colour for pieces being downloaded right now.
-fn active_color() -> Color32 {
-    ink(Color32::from_rgb(255, 204, 0))
+fn active_color(p: &Palette) -> Color32 {
+    p.highlight
 }
 
 /// The colour for a part of the torrent that `count` connected peers have, out of the
-/// most that have any one piece: red for none, orange for one, then green, stronger the
+/// most that have any one piece: danger for none, warning for one, then green, stronger the
 /// more peers have it.
-fn availability_color(count: u8, most: u16, empty: Color32) -> Color32 {
+fn availability_color(p: &Palette, count: u8, most: u16, empty: Color32) -> Color32 {
     match count {
-        0 => ink(Color32::from_rgb(240, 90, 90)),
-        1 => ink(Color32::from_rgb(240, 140, 50)),
+        0 => p.danger,
+        1 => p.warning,
         n => {
             let most = most.max(2) as f32;
             // Log scale, so a few more peers still show when the most is large.
             let t = ((n as f32).ln() / most.ln()).clamp(0.0, 1.0);
-            empty.lerp_to_gamma(ink(Color32::from_rgb(52, 199, 123)), 0.45 + 0.55 * t)
+            empty.lerp_to_gamma(p.success, 0.45 + 0.55 * t)
         }
     }
 }
@@ -662,6 +655,7 @@ fn cell_text(map: &PieceMap, c: usize) -> String {
 pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
     const LABEL_W: f32 = 64.0;
     const H: f32 = 12.0;
+    let p = crate::theme::palette(ui);
     let empty = ui.visuals().extreme_bg_color;
     let n = map.cells.len();
     let done = if n == 0 {
@@ -696,7 +690,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
     );
     if map.active.len() == n {
         let top = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + 3.0));
-        paint_cells(&painter, top, map.active.iter().map(|&a| a.then(active_color)));
+        paint_cells(&painter, top, map.active.iter().map(|&a| a.then(|| active_color(p))));
     }
     if let Some(c) = hovered_cell(&response, rect, n) {
         response.on_hover_text(cell_text(map, c));
@@ -727,7 +721,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
             rect,
             map.available
                 .iter()
-                .map(|&a| Some(availability_color(a, map.most, empty))),
+                .map(|&a| Some(availability_color(p, a, map.most, empty))),
         );
         if let Some(c) = hovered_cell(&response, rect, n) {
             response.on_hover_text(cell_text(map, c));
@@ -740,7 +734,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
         ui.spacing_mut().item_spacing.x = 4.0;
         swatch(ui, fill, "Done");
         ui.add_space(6.0);
-        swatch(ui, active_color(), "Downloading now");
+        swatch(ui, active_color(p), "Downloading now");
         ui.add_space(14.0);
         if map.available.is_empty() {
             ui.label(
@@ -750,11 +744,11 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
             );
             return;
         }
-        swatch(ui, availability_color(0, map.most, empty), "No peer");
+        swatch(ui, availability_color(p, 0, map.most, empty), "No peer");
         ui.add_space(6.0);
-        swatch(ui, availability_color(1, map.most, empty), "1 peer");
+        swatch(ui, availability_color(p, 1, map.most, empty), "1 peer");
         ui.add_space(6.0);
-        swatch(ui, availability_color(255, map.most, empty), "Many");
+        swatch(ui, availability_color(p, 255, map.most, empty), "Many");
         ui.add_space(14.0);
         if let Some(copies) = map.copies {
             let mut text = format!("{copies:.2} copies among connected peers");
@@ -768,7 +762,7 @@ pub fn piece_strip(ui: &mut egui::Ui, map: &PieceMap, fill: Color32) {
             let warn = map.missing > 0 || copies < 1.0;
             let rt = RichText::new(text).small();
             ui.label(if warn {
-                rt.color(ink(Color32::from_rgb(240, 140, 50)))
+                rt.color(crate::theme::palette(ui).warning)
             } else {
                 rt.weak()
             })
@@ -811,11 +805,7 @@ pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
     if cfg!(target_os = "macos") {
         ui.checkbox(&mut c.notify_finished, "Show a notification");
         if let Some(problem) = sys::notification_problem().filter(|_| c.notify_finished) {
-            ui.label(
-                RichText::new(problem)
-                    .small()
-                    .color(ink(Color32::from_rgb(230, 170, 60))),
-            );
+            ui.label(RichText::new(problem).small().color(crate::theme::palette(ui).warning));
         }
     }
     ui.horizontal(|ui| {

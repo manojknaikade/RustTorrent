@@ -11,18 +11,6 @@ mod settings;
 
 use settings::SettingsDialog;
 
-fn color(state: State) -> Color32 {
-    crate::comfort::ink(match state {
-        State::Downloading => Color32::from_rgb(64, 156, 255),
-        State::Seeding => Color32::from_rgb(52, 199, 123),
-        State::Paused => Color32::from_rgb(150, 150, 158),
-        State::Queued | State::Scheduled => Color32::from_rgb(170, 140, 235),
-        State::FetchingInfo | State::Checking | State::Moving => Color32::from_rgb(230, 170, 60),
-        State::Completed => Color32::from_rgb(120, 200, 190),
-        State::Blocked | State::Error => Color32::from_rgb(240, 90, 90),
-    })
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Filter {
     All,
@@ -57,16 +45,19 @@ impl Filter {
         }
     }
 
-    fn dot(self) -> Option<Color32> {
-        Some(color(match self {
-            Filter::All => return None,
-            Filter::Downloading => State::Downloading,
-            Filter::Seeding => State::Seeding,
-            Filter::Queued => State::Queued,
-            Filter::Paused => State::Paused,
-            Filter::Completed => State::Completed,
-            Filter::Error => State::Error,
-        }))
+    fn dot(self, p: &crate::theme::Palette) -> Option<Color32> {
+        Some(crate::theme::state_color_of(
+            p,
+            match self {
+                Filter::All => return None,
+                Filter::Downloading => State::Downloading,
+                Filter::Seeding => State::Seeding,
+                Filter::Queued => State::Queued,
+                Filter::Paused => State::Paused,
+                Filter::Completed => State::Completed,
+                Filter::Error => State::Error,
+            },
+        ))
     }
 
     fn matches(self, state: State) -> bool {
@@ -306,7 +297,7 @@ fn bar(ui: &mut egui::Ui, t: &TorrentView) {
     };
     ui.add(
         egui::ProgressBar::new(t.progress())
-            .fill(color(t.state).gamma_multiply(0.75))
+            .fill(crate::theme::state_color(ui, t.state))
             .text(RichText::new(text).size(11.0))
             .desired_height(14.0),
     );
@@ -482,7 +473,7 @@ impl App {
                 }
                 let failing = self.snap.feeds.iter().any(|f| f.feed.enabled && f.error.is_some());
                 let feeds = if failing {
-                    RichText::new("Feeds !").color(color(State::Error))
+                    RichText::new("Feeds !").color(crate::theme::palette(ui).danger)
                 } else {
                     RichText::new("Feeds")
                 };
@@ -541,7 +532,7 @@ impl App {
             } else if let Some(n) = self.snap.notices.last() {
                 let text = RichText::new(&n.text).small();
                 let text = if n.error {
-                    text.color(color(State::Error))
+                    text.color(crate::theme::palette(ui).danger)
                 } else {
                     text.weak()
                 };
@@ -561,7 +552,11 @@ impl App {
                         "Transfers are off by schedule until {}",
                         clock_text(s.schedule.start_min)
                     );
-                    ui.label(RichText::new(text).small().color(color(State::Scheduled)));
+                    ui.label(
+                        RichText::new(text)
+                            .small()
+                            .color(crate::theme::state_color(ui, State::Scheduled)),
+                    );
                 }
                 if let (Some(name), None) = (&s.bind_interface, &self.snap.blocked) {
                     ui.label(RichText::new(format!("via {name}")).small().weak());
@@ -577,10 +572,8 @@ impl App {
         for (f, count) in Filter::ALL.into_iter().zip(self.side.status) {
             let text = format!("{}  {count}", f.label());
             let on = self.filter == f;
-            let text = match f.dot() {
-                Some(c) => {
-                    RichText::new(format!("● {text}")).color(if on { ui.visuals().selection.stroke.color } else { c })
-                }
+            let text = match f.dot(crate::theme::palette(ui)) {
+                Some(c) => RichText::new(format!("● {text}")).color(c),
                 None => RichText::new(text),
             };
             if ui.selectable_label(on, text).clicked() {
@@ -692,7 +685,7 @@ impl App {
                 ui.selectable_value(&mut self.tab, tab, name);
             }
             ui.separator();
-            ui.label(RichText::new(t.state.label()).color(color(t.state)));
+            ui.label(RichText::new(t.state.label()).color(crate::theme::state_color(ui, t.state)));
         });
         ui.separator();
         match self.tab {
@@ -710,18 +703,18 @@ impl App {
 
     fn overview(&mut self, ui: &mut egui::Ui, t: &TorrentView) {
         if let Some(e) = &t.error {
-            ui.label(RichText::new(e).color(color(State::Error)));
+            ui.label(RichText::new(e).color(crate::theme::palette(ui).danger));
             ui.add_space(4.0);
         }
         ui.add(
             egui::ProgressBar::new(t.progress())
-                .fill(color(t.state).gamma_multiply(0.8))
+                .fill(crate::theme::state_color(ui, t.state))
                 .text(RichText::new(format!("{:.1}%", t.progress() * 100.0)).size(11.0))
                 .desired_height(18.0),
         );
         if let Some(map) = self.snap.pieces.as_ref().filter(|m| m.key == t.key) {
             ui.add_space(2.0);
-            crate::comfort::piece_strip(ui, map, color(State::Downloading));
+            crate::comfort::piece_strip(ui, map, crate::theme::palette(ui).info());
         }
         ui.add_space(6.0);
         // Every column gets a fixed width from the panel's width, so changing numbers such
@@ -950,7 +943,13 @@ impl App {
                         } else {
                             (done as f64 / f.len as f64) as f32
                         };
-                        ui.add(egui::ProgressBar::new(p).desired_width(110.0).desired_height(10.0));
+                        let fill = crate::theme::state_color(ui, t.state);
+                        ui.add(
+                            egui::ProgressBar::new(p)
+                                .fill(fill)
+                                .desired_width(110.0)
+                                .desired_height(10.0),
+                        );
                         let now = t.priorities.get(i);
                         egui::ComboBox::from_id_salt(("priority", i))
                             .width(70.0)
@@ -1124,7 +1123,7 @@ impl App {
                     let t = &all[idx];
                     row.set_selected(selected.contains(&t.key));
                     row.col(|ui| {
-                        let dot = ui.label(RichText::new("●").color(color(t.state)));
+                        let dot = ui.label(RichText::new("●").color(crate::theme::state_color(ui, t.state)));
                         crate::comfort::name(&dot, egui::Role::Label, t.state.label());
                     });
                     if shown[1] {
@@ -1832,7 +1831,7 @@ impl App {
                                 let status = match state {
                                     None => RichText::new("Not saved yet").weak(),
                                     Some(f) => match (&f.error, f.checked_at) {
-                                        (Some(e), _) => RichText::new(e).color(color(State::Error)),
+                                        (Some(e), _) => RichText::new(e).color(crate::theme::palette(ui).danger),
                                         (None, 0) => RichText::new("Not read yet").weak(),
                                         (None, at) => RichText::new(format!(
                                             "Read {} ago",
@@ -2195,7 +2194,7 @@ impl App {
             egui::Panel::top("blocked").show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(why).strong().color(color(State::Blocked)));
+                    ui.label(RichText::new(why).strong().color(crate::theme::palette(ui).danger));
                     if ui.button("Settings…").clicked() {
                         self.open_settings(ui.ctx());
                     }
@@ -2207,7 +2206,7 @@ impl App {
             egui::Panel::top("stalled").show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(why).strong().color(color(State::Error)));
+                    ui.label(RichText::new(why).strong().color(crate::theme::palette(ui).danger));
                     if ui.button("Show Log").clicked() {
                         self.extras.open_log();
                     }

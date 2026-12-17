@@ -21,7 +21,7 @@ pub(crate) fn problem(ui: &mut egui::Ui, feed: &Feed) -> bool {
     match feed.rule() {
         Ok(_) => false,
         Err(e) => {
-            ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color));
+            ui.label(RichText::new(e).small().color(crate::theme::palette(ui).danger));
             true
         }
     }
@@ -63,7 +63,7 @@ pub(crate) fn preview(ui: &mut egui::Ui, core: &Core, preview: &FeedPreview, fee
             return;
         }
         if let Some(error) = &preview.error {
-            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            ui.label(RichText::new(error).color(crate::theme::palette(ui).danger));
             return;
         }
         let rule = feed.map(Feed::rule);

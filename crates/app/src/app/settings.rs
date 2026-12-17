@@ -231,7 +231,7 @@ pub(super) fn show(dialog: &mut SettingsDialog, ctx: &egui::Context, core: &Core
 fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot) -> Outcome {
     let mut out = Outcome::default();
     let (bad, problem) = d.problems(snap);
-    let red = ui.visuals().error_fg_color;
+    let red = crate::theme::palette(ui).danger;
 
     let nav = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(10, 12));
     egui::Panel::left("settings-pages")
@@ -627,7 +627,7 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         ui.checkbox(&mut d.remote_https, "Use HTTPS");
     });
     ui.add_space(4.0);
-    let red = ui.visuals().error_fg_color;
+    let red = crate::theme::palette(ui).danger;
     if let Some(problem) = d.remote_problem(snap) {
         ui.label(RichText::new(problem).small().color(red));
     } else if let Some(error) = &snap.remote_error {
@@ -679,7 +679,7 @@ fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
             }
         });
         if let Some(problem) = &d.default_app_problem {
-            ui.colored_label(ui.visuals().warn_fg_color, problem);
+            ui.colored_label(crate::theme::palette(ui).danger, problem);
         }
         ui.checkbox(
             &mut d.comfort.keep_default_app,

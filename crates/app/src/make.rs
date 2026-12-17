@@ -125,7 +125,13 @@ impl CreateDialog {
                 } else {
                     format!("{} of {}", format::bytes(done), format::bytes(total))
                 };
-                ui.add(egui::ProgressBar::new(progress).text(text).desired_height(18.0));
+                let fill = crate::theme::palette(ui).info();
+                ui.add(
+                    egui::ProgressBar::new(progress)
+                        .fill(fill)
+                        .text(text)
+                        .desired_height(18.0),
+                );
                 ui.add_space(6.0);
             }
             if !working && earlier_running(snap) {
@@ -135,9 +141,7 @@ impl CreateDialog {
                 ui.add_space(6.0);
             }
             if let Some(e) = &self.error {
-                ui.label(
-                    RichText::new(format!("Could not create it: {e}")).color(egui::Color32::from_rgb(220, 80, 70)),
-                );
+                ui.label(RichText::new(format!("Could not create it: {e}")).color(crate::theme::palette(ui).danger));
                 ui.add_space(6.0);
             }
             ui.horizontal(|ui| {

@@ -4,8 +4,8 @@ use eframe::egui::{self, RichText};
 use rusttorrent_core::limits::ENGINE_PEERS;
 use rusttorrent_core::{format, Command, Core, LimitSettings, SeedStop, SlowReason, Snapshot, State, TorrentView};
 
+use super::clock_text;
 use super::settings::{time_edit, DAYS};
-use super::{clock_text, color};
 
 pub(super) struct LimitsDialog {
     limits: LimitSettings,
@@ -191,7 +191,11 @@ pub(super) fn status(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) -> bool {
         None => None,
     };
     if let Some(why) = why {
-        ui.label(RichText::new(why).small().color(color(State::Scheduled)));
+        ui.label(
+            RichText::new(why)
+                .small()
+                .color(crate::theme::state_color(ui, State::Scheduled)),
+        );
     }
     open
 }
