@@ -164,7 +164,7 @@ What protects it:
 - `crates/core` holds every rule of the app and talks to the torrent engine ([librqbit](https://github.com/ikatson/rqbit)). It has no window code.
 - `crates/app` is the desktop window, drawn with [egui](https://github.com/emilk/egui).
 - `spikes/` holds the small experiments that were run before the design was settled.
-- [docs/visual-design.md](docs/visual-design.md) is the guide to how the window looks. The sizes, colours and shared widgets it describes live in `crates/app/src/theme.rs`. `scripts/check-design.sh` (run in CI) fails when a colour, text size, font, gap or in-window dialog is written out anywhere else, and `scripts/shots.sh <folder>` takes pictures of the screens in both themes.
+- [docs/visual-design.md](docs/visual-design.md) is the guide to how the window looks. The sizes, colours and shared widgets it describes live in `crates/app/src/theme.rs`. `scripts/check-design.sh` (run in CI) fails on the usual ways of writing these out anywhere else: `Color32::from_rgb` and its kin, `.size(<number>)`, `FontId`, number literals in `add_space`, `inner_margin` and `Margin::same`, and `Window::new` or `Modal::new`. Other forms are not caught, and `scripts/shots.sh <folder>` takes pictures of the screens in both themes.
 
 ```bash
 cargo test --workspace
@@ -197,7 +197,7 @@ cargo test --workspace
 - Sleep and shut down were checked by automated tests only, not by letting a Mac sleep or shut down.
 - Import was tested against hand-made files only, not files written by Transmission or qBittorrent. Transmission's folder for unfinished downloads is not read. qBittorrent entries that never got their `.torrent` data (magnet links still looking for it) are skipped.
 - The "Open them in RustTorrent" button and "Keep it that way" in Settings were tested by automated tests and by making the same macOS calls from a script with qBittorrent installed, not by clicking them in the app.
-- In 0.16, the question before quitting (Cmd-Q or closing while downloading) and the countdown and error windows after all downloads finish were not opened by hand; they have no test picture either. The warning bars and a part-filled progress bar were not seen on screen.
+- In 0.16, the question before quitting was seen only in a test picture, not by pressing Cmd-Q or closing the window while downloading. The countdown and error windows after all downloads finish were not opened by hand and have no test picture. The warning bars and a part-filled progress bar were not seen on screen.
 - In 0.15.5, the windows of their own were checked on screen for Settings, the statistics, Limits and Feeds. Remove, Rename, the new category or tag and making a torrent were not opened by hand, no window was dragged past the main window by hand, and the look shown at once in Settings was not clicked through by hand.
 - The engine of 0.15.4 was measured outside the app, by a small program with the same engine settings. With 0.15.4 itself, playing a file while it downloads in order and the peer bar under the piece map were not tried by hand.
 - Built and tested on Apple Silicon only. The Homebrew install is for Apple Silicon only.
