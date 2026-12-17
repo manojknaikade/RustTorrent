@@ -28,9 +28,9 @@ pub fn menu_items(ui: &mut egui::Ui, recent: &[PathBuf], start: &Path) -> Option
     picked
 }
 
-/// A "Change ⏷" button that opens [`menu_items`] below it.
+/// A "Change ▾" button that opens [`menu_items`] below it.
 pub fn button(ui: &mut egui::Ui, text: &str, recent: &[PathBuf], start: &Path) -> Option<PathBuf> {
-    ui.menu_button(format!("{text} ⏷"), |ui| menu_items(ui, recent, start))
+    ui.menu_button(format!("{text} ▾"), |ui| menu_items(ui, recent, start))
         .inner
         .flatten()
 }

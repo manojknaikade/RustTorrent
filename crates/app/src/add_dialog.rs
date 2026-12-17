@@ -104,13 +104,13 @@ impl AddQueue {
         } else {
             "Add torrent".to_owned()
         };
-        let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, 520.0, |ui| {
+        let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, crate::theme::DIALOG_L, |ui| {
             let name = found.map(|f| f.name.clone()).unwrap_or_else(|| form.text.clone());
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-            ui.add_space(6.0);
+            ui.add_space(crate::theme::space::S);
             egui::Grid::new("add-grid")
                 .num_columns(2)
-                .spacing([12.0, 6.0])
+                .spacing(crate::theme::FORM_GRID)
                 .show(ui, |ui| {
                     ui.label("Category");
                     ui.horizontal(|ui| {
@@ -153,18 +153,14 @@ impl AddQueue {
                     });
                     ui.end_row();
                 });
-            ui.add_space(4.0);
+            ui.add_space(crate::theme::space::XS);
             ui.checkbox(&mut form.paused, "Start paused");
-            ui.add_space(8.0);
+            ui.add_space(crate::theme::space::S);
             match found {
                 Some(f) if f.ready && f.error.is_some() => {
                     let error = f.error.clone().unwrap_or_default();
-                    ui.label(RichText::new(error).small().color(ui.visuals().error_fg_color));
-                    ui.label(
-                        RichText::new("It can still be added. All files will be downloaded.")
-                            .small()
-                            .weak(),
-                    );
+                    crate::theme::error_note(ui, error);
+                    crate::theme::note(ui, "It can still be added. All files will be downloaded.");
                 }
                 Some(f) if f.ready => {
                     let total: u64 = f.files.iter().map(|m| m.len).sum();
@@ -212,17 +208,12 @@ impl AddQueue {
                         ui.spinner();
                         ui.label("Fetching the file list…");
                     });
-                    ui.label(
-                        RichText::new("You can add it now. Then all files will be downloaded.")
-                            .small()
-                            .weak(),
-                    );
+                    crate::theme::note(ui, "You can add it now. Then all files will be downloaded.");
                 }
             }
-            ui.add_space(8.0);
             let none_chosen = !form.files.is_empty() && !form.files.iter().any(|on| *on);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = egui::Button::new(RichText::new("Add").strong());
+            crate::theme::button_row(ui, |ui| {
+                let button = crate::theme::primary_button(ui, "Add");
                 if ui
                     .add_enabled(!none_chosen, button)
                     .on_disabled_hover_text("Choose at least one file.")

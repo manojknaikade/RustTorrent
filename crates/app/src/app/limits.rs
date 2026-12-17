@@ -4,8 +4,8 @@ use eframe::egui::{self, RichText};
 use rusttorrent_core::limits::ENGINE_PEERS;
 use rusttorrent_core::{format, Command, Core, LimitSettings, SeedStop, SlowReason, Snapshot, State, TorrentView};
 
+use super::clock_text;
 use super::settings::{time_edit, DAYS};
-use super::{clock_text, color};
 
 pub(super) struct LimitsDialog {
     limits: LimitSettings,
@@ -29,23 +29,19 @@ impl LimitsDialog {
     pub(super) fn show(&mut self, ctx: &egui::Context, core: &Core) -> bool {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
-        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", 460.0, |ui| {
-            ui.label(RichText::new("Slow mode: speed limits in KiB/s. 0 means no limit.").weak());
-            egui::Grid::new("slow")
-                .num_columns(2)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label("Download");
-                    ui.add(
-                        egui::DragValue::new(&mut l.slow.down_kib)
-                            .range(0..=4_000_000)
-                            .speed(10),
-                    );
-                    ui.end_row();
-                    ui.label("Upload");
-                    ui.add(egui::DragValue::new(&mut l.slow.up_kib).range(0..=4_000_000).speed(10));
-                    ui.end_row();
-                });
+        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", crate::theme::DIALOG_M, |ui| {
+            ui.label(crate::theme::section_heading("Slow mode"));
+            ui.add_space(crate::theme::space::XS);
+            form_grid("slow", ui, |ui| {
+                label(ui, "Download");
+                ui.add(kib_value(&mut l.slow.down_kib, 4_000_000, 10.0));
+                ui.end_row();
+                label(ui, "Upload");
+                ui.add(kib_value(&mut l.slow.up_kib, 4_000_000, 10.0));
+                ui.end_row();
+            });
+            crate::theme::note(ui, "0 means no limit.");
+            ui.add_space(crate::theme::space::S);
             let sch = &mut l.slow.schedule;
             ui.checkbox(&mut sch.enabled, "Turn slow mode on at these times");
             ui.add_enabled_ui(sch.enabled, |ui| {
@@ -70,65 +66,57 @@ impl LimitsDialog {
                     }
                 });
             });
-            ui.label(
-                RichText::new("Slow mode can also be turned on and off by hand at the bottom of the window.")
-                    .small()
-                    .weak(),
+            crate::theme::note(
+                ui,
+                "Slow mode can also be turned on and off by hand at the bottom of the window.",
             );
 
-            ui.add_space(8.0);
-            ui.label(RichText::new("Seeding, in minutes. 0 means no limit.").weak());
-            egui::Grid::new("seeding")
-                .num_columns(2)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label("Stop seeding after");
-                    ui.add(egui::DragValue::new(&mut l.seed_time_min).range(0..=525_600).speed(1));
-                    ui.end_row();
-                    ui.label("Stop after nothing uploaded for");
-                    ui.add(egui::DragValue::new(&mut l.seed_idle_min).range(0..=525_600).speed(1));
-                    ui.end_row();
-                });
+            crate::theme::section(ui, "Seeding");
+            form_grid("seeding", ui, |ui| {
+                label(ui, "Stop seeding after");
+                ui.add(min_value(&mut l.seed_time_min));
+                ui.end_row();
+                label(ui, "Stop when idle for");
+                ui.add(min_value(&mut l.seed_idle_min));
+                ui.end_row();
+            });
+            crate::theme::note(ui, "Idle means nothing uploaded. 0 means no limit.");
 
-            ui.add_space(8.0);
-            ui.label(RichText::new("Queue. 0 means no limit.").weak());
-            egui::Grid::new("queue")
-                .num_columns(2)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label("Seeding at once");
-                    ui.add(egui::DragValue::new(&mut l.max_seeding).range(0..=1000).speed(0.1));
-                    ui.end_row();
-                    ui.label("Downloading and seeding at once");
-                    ui.add(egui::DragValue::new(&mut l.max_active).range(0..=1000).speed(0.1));
-                    ui.end_row();
-                });
+            crate::theme::section(ui, "Queue");
+            form_grid("queue", ui, |ui| {
+                label(ui, "Seeding at once");
+                ui.add(egui::DragValue::new(&mut l.max_seeding).range(0..=1000).speed(0.1));
+                ui.end_row();
+                label(ui, "Active at once");
+                ui.add(egui::DragValue::new(&mut l.max_active).range(0..=1000).speed(0.1));
+                ui.end_row();
+            });
+            crate::theme::note(ui, "Active means downloading or seeding. 0 means no limit.");
+            ui.add_space(crate::theme::space::S);
             ui.checkbox(&mut l.ignore_slow, "Do not count slow torrents");
             ui.add_enabled_ui(l.ignore_slow, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Slow means below ↓");
-                    ui.add(egui::DragValue::new(&mut l.slow_down_kib).range(0..=100_000));
+                    ui.add(kib_value(&mut l.slow_down_kib, 100_000, 1.0));
                     ui.label("and ↑");
-                    ui.add(egui::DragValue::new(&mut l.slow_up_kib).range(0..=100_000));
-                    ui.label("KiB/s for a minute");
+                    ui.add(kib_value(&mut l.slow_up_kib, 100_000, 1.0));
+                    ui.label("for a minute");
                 });
             });
 
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label("Peers per torrent");
+            ui.add_space(crate::theme::space::S);
+            form_grid("peers", ui, |ui| {
+                label(ui, "Peers per torrent");
                 ui.add(egui::DragValue::new(&mut l.peers_per_torrent).range(0..=2000).speed(1));
-                ui.label(RichText::new(format!("0 means {ENGINE_PEERS}")).weak());
+                ui.end_row();
             });
-            ui.label(
-                RichText::new("Changing this stops and starts all transfers once.")
-                    .small()
-                    .weak(),
+            crate::theme::note(
+                ui,
+                format!("0 means {ENGINE_PEERS}. Changing this stops and starts all transfers once."),
             );
 
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(RichText::new("Save").strong()).clicked() {
+            crate::theme::button_row(ui, |ui| {
+                if ui.add(crate::theme::primary_button(ui, "Save")).clicked() {
                     save = true;
                 }
                 if ui.button("Cancel").clicked() {
@@ -142,6 +130,33 @@ impl LimitsDialog {
         }
         close || closing
     }
+}
+
+/// A form grid of this window. Its labels are all [`label`]s, so the controls of every
+/// grid line up.
+fn form_grid(id: &str, ui: &mut egui::Ui, rows: impl FnOnce(&mut egui::Ui)) {
+    egui::Grid::new(id)
+        .num_columns(2)
+        .spacing(crate::theme::FORM_GRID)
+        .show(ui, rows);
+}
+
+/// A label in the window's one label column, `LABEL_W` wide (longer text wraps).
+fn label(ui: &mut egui::Ui, text: &str) {
+    ui.scope(|ui| {
+        ui.set_width(crate::theme::LABEL_W);
+        ui.add(egui::Label::new(text).wrap());
+    });
+}
+
+/// A speed in KiB/s, as in Settings.
+fn kib_value(kib: &mut u32, max: u32, speed: f64) -> egui::DragValue<'_> {
+    egui::DragValue::new(kib).range(0..=max).speed(speed).suffix(" KiB/s")
+}
+
+/// A time in minutes.
+fn min_value(min: &mut u32) -> egui::DragValue<'_> {
+    egui::DragValue::new(min).range(0..=525_600).speed(1).suffix(" min")
 }
 
 fn kib_text(kib: u32) -> String {
@@ -191,7 +206,11 @@ pub(super) fn status(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) -> bool {
         None => None,
     };
     if let Some(why) = why {
-        ui.label(RichText::new(why).small().color(color(State::Scheduled)));
+        ui.label(
+            RichText::new(why)
+                .small()
+                .color(crate::theme::state_color(ui, State::Scheduled)),
+        );
     }
     open
 }

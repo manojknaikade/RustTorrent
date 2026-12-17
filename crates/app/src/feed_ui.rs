@@ -21,7 +21,7 @@ pub(crate) fn problem(ui: &mut egui::Ui, feed: &Feed) -> bool {
     match feed.rule() {
         Ok(_) => false,
         Err(e) => {
-            ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color));
+            crate::theme::error_note(ui, e);
             true
         }
     }
@@ -63,15 +63,14 @@ pub(crate) fn preview(ui: &mut egui::Ui, core: &Core, preview: &FeedPreview, fee
             return;
         }
         if let Some(error) = &preview.error {
-            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            ui.label(RichText::new(error).color(crate::theme::palette(ui).danger));
             return;
         }
         let rule = feed.map(Feed::rule);
         if feed.is_some_and(|f| f.newer_only) && !preview.primed {
-            ui.label(
-                RichText::new("Only newer items are taken: these are all skipped when the feed is first read.")
-                    .small()
-                    .weak(),
+            crate::theme::note(
+                ui,
+                "Only newer items are taken: these are all skipped when the feed is first read.",
             );
         }
         let category = feed.and_then(|f| f.category.clone());
@@ -81,7 +80,7 @@ pub(crate) fn preview(ui: &mut egui::Ui, core: &Core, preview: &FeedPreview, fee
             .show(ui, |ui| {
                 egui::Grid::new("feed preview items")
                     .num_columns(3)
-                    .spacing([10.0, 4.0])
+                    .spacing(crate::theme::FACTS_GRID)
                     .striped(true)
                     .show(ui, |ui| {
                         for item in &preview.items {

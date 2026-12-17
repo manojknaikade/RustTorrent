@@ -3,8 +3,8 @@
 
 use eframe::egui;
 
-/// The margin of a padded window (egui's central panel), on each side.
-const MARGIN: f32 = 8.0;
+/// The margin of a padded window, on each side.
+const MARGIN: f32 = crate::theme::space::L;
 
 /// How a window is sized.
 struct Size {
@@ -96,16 +96,26 @@ fn native<T>(
         #[cfg(target_os = "macos")]
         ctx.input_mut(|i| crate::mac::clipboard_keys(&mut i.events));
         let out = if class == egui::ViewportClass::EmbeddedWindow {
-            // Without native windows (test pictures) it is drawn inside the main one.
-            ui.set_min_width(size.size[0]);
-            ui.set_max_width(size.size[0]);
-            if size.resizable {
-                ui.set_min_height(size.size[1]);
-                ui.set_max_height(size.size[1]);
-            }
-            body(ui)
+            // Without native windows (test pictures) it is drawn inside the main one,
+            // whose own margin makes up part of the padding.
+            let pad = if size.padded { MARGIN } else { 0.0 };
+            let [w, h] = [size.size[0] - 2.0 * pad, size.size[1] - 2.0 * pad];
+            let own = ui.style().spacing.window_margin.left as f32;
+            let frame = egui::Frame::new().inner_margin((pad - own).max(0.0) as i8);
+            frame
+                .show(ui, |ui| {
+                    ui.set_min_width(w);
+                    ui.set_max_width(w);
+                    if size.resizable {
+                        ui.set_min_height(h);
+                        ui.set_max_height(h);
+                    }
+                    body(ui)
+                })
+                .inner
         } else if size.padded {
-            egui::CentralPanel::default().show(ui, &mut body).inner
+            let frame = egui::Frame::central_panel(ui.style()).inner_margin(MARGIN as i8);
+            egui::CentralPanel::default().frame(frame).show(ui, &mut body).inner
         } else {
             egui::CentralPanel::no_frame().show(ui, &mut body).inner
         };

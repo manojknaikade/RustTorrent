@@ -19,6 +19,7 @@ mod network;
 mod paint_guard;
 #[cfg(target_os = "macos")]
 mod scripting;
+mod theme;
 mod update;
 mod window;
 
@@ -134,6 +135,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             let _ = CTX.set(ctx.clone());
+            theme::install(&ctx);
             #[cfg(target_os = "macos")]
             paint_guard::remember(cc);
             let core = rusttorrent_core::Core::start(data_dir, move || ctx.request_repaint());

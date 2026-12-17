@@ -6,6 +6,7 @@ use rusttorrent_core::store::WatchFolder;
 use rusttorrent_core::{import, Command, Core, Schedule, Snapshot};
 
 use super::names_in_use;
+use crate::theme::{self, note, section};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Page {
@@ -76,17 +77,6 @@ pub(super) fn time_edit(ui: &mut egui::Ui, min: &mut u16) {
             .custom_formatter(|v, _| format!("{v:02}")),
     );
     *min = h * 60 + m;
-}
-
-fn note(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
-}
-
-/// A heading for a part of a page.
-fn part(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(14.0);
-    ui.label(RichText::new(text).size(14.0).strong());
-    ui.add_space(4.0);
 }
 
 pub(super) struct SettingsDialog {
@@ -231,9 +221,9 @@ pub(super) fn show(dialog: &mut SettingsDialog, ctx: &egui::Context, core: &Core
 fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot) -> Outcome {
     let mut out = Outcome::default();
     let (bad, problem) = d.problems(snap);
-    let red = ui.visuals().error_fg_color;
+    let red = crate::theme::palette(ui).danger;
 
-    let nav = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(10, 12));
+    let nav = egui::Frame::side_top_panel(ui.style()).inner_margin(theme::space::M as i8);
     egui::Panel::left("settings-pages")
         .resizable(false)
         .exact_size(200.0)
@@ -244,10 +234,11 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                 for (group, pages) in GROUPS {
                     // Normal-size text with room around it: small capitals read as cramped.
                     ui.horizontal(|ui| {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(*group).size(13.0).strong().weak());
+                        // Lines the group name up with the text of the page buttons below it.
+                        ui.add_space(ui.spacing().button_padding.x);
+                        ui.label(theme::group_label(*group));
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::XS);
                     for &(page, name) in *pages {
                         let mut button = egui::Button::selectable(d.page == page, name)
                             .min_size(egui::vec2(ui.available_width(), 28.0));
@@ -260,18 +251,19 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                             d.page = page;
                         }
                     }
-                    ui.add_space(14.0);
+                    ui.add_space(theme::space::L);
                 }
             });
         });
 
-    let buttons = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(14, 10));
+    let buttons = egui::Frame::side_top_panel(ui.style())
+        .inner_margin(egui::Margin::symmetric(theme::space::L as i8, theme::space::M as i8));
     egui::Panel::bottom("settings-buttons")
         .resizable(false)
         .frame(buttons)
         .show(ui, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let save = egui::Button::new(RichText::new("Save").strong());
+                let save = theme::primary_button(ui, "Save");
                 if ui.add_enabled(problem.is_none(), save).clicked() {
                     save_all(d, core, snap);
                     out.close = true;
@@ -286,15 +278,15 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
             });
         });
 
-    let page = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::symmetric(20, 16));
+    let page = egui::Frame::central_panel(ui.style()).inner_margin(crate::theme::space::L as i8);
     egui::CentralPanel::default().frame(page).show(ui, |ui| {
         egui::ScrollArea::vertical()
             .id_salt(d.page)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(2.0);
-                ui.label(RichText::new(title(d.page)).size(20.0).strong());
-                ui.add_space(6.0);
+                ui.add_space(theme::space::XXS);
+                theme::title(ui, title(d.page));
+                ui.add_space(theme::space::S);
                 ui.separator();
                 match d.page {
                     Page::Saving => saving(ui, d, core, snap),
@@ -314,7 +306,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
 }
 
 fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot) {
-    part(ui, "New torrents are saved to");
+    section(ui, "New torrents are saved to");
     ui.horizontal(|ui| {
         let start = &snap.settings.download_dir;
         if let Some(dir) = crate::folders::button(ui, "Change", &snap.settings.recent_dirs, start) {
@@ -322,7 +314,7 @@ fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapsho
         }
         ui.add(egui::Label::new(snap.settings.download_dir.display().to_string()).truncate());
     });
-    part(ui, "Unfinished downloads are kept in");
+    section(ui, "Unfinished downloads are kept in");
     ui.horizontal(|ui| {
         let incomplete = snap.settings.incomplete_dir.as_ref();
         let start = incomplete.unwrap_or(&snap.settings.download_dir);
@@ -344,7 +336,7 @@ fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapsho
     note(ui, "Each torrent is moved to its own folder once it finishes.");
     note(ui, "Folders change as soon as they are chosen.");
 
-    part(ui, "Disk space");
+    section(ui, "Disk space");
     ui.horizontal(|ui| {
         let mut on = d.keep_free_mib > 0;
         if ui
@@ -374,7 +366,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
          there. Changing a folder here does not move torrents already in the category. Folders \
          change as soon as they are chosen.",
     );
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     let mut names = names_in_use(snap).0;
     for name in snap.settings.category_dirs.keys() {
         if !names.contains(name) {
@@ -387,7 +379,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
     }
     egui::Grid::new("category-dirs-grid")
         .num_columns(3)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .striped(true)
         .show(ui, |ui| {
             for name in names {
@@ -420,7 +412,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
 }
 
 fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.checkbox(
         &mut d.ask_before_add,
         "Ask where to save and which files to download when adding",
@@ -430,11 +422,11 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
         "Torrents from the watch folder, feeds and the remote page are added without asking.",
     );
 
-    part(ui, "Add .torrent files put in these folders");
+    section(ui, "Add .torrent files put in these folders");
     let mut gone = None;
     for (i, (dir, category)) in d.watch_dirs.iter_mut().enumerate() {
         ui.horizontal(|ui| {
-            let stop = ui.small_button("✕").on_hover_text("Stop watching this folder");
+            let stop = ui.small_button("Remove").on_hover_text("Stop watching this folder");
             crate::comfort::name(&stop, egui::Role::Button, "Stop watching this folder");
             if stop.clicked() {
                 gone = Some(i);
@@ -463,7 +455,7 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
     }
     note(ui, "A file that has been added is renamed to end in “.added”.");
 
-    part(ui, "Take over the torrents of another app");
+    section(ui, "Take over the torrents of another app");
     ui.horizontal(|ui| {
         for client in [import::Client::Transmission, import::Client::QBittorrent] {
             if ui.button(format!("Import from {}…", client.name())).clicked() {
@@ -488,10 +480,10 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
 }
 
 fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    part(ui, "Speed limits");
+    section(ui, "Speed limits");
     egui::Grid::new("limits")
         .num_columns(2)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .show(ui, |ui| {
             ui.label("Download");
             ui.add(
@@ -512,7 +504,7 @@ fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
         });
     note(ui, "0 means no limit.");
 
-    part(ui, "Schedule");
+    section(ui, "Schedule");
     let sch = &mut d.schedule;
     ui.checkbox(&mut sch.enabled, "Transfer only at these times");
     ui.add_enabled_ui(sch.enabled, |ui| {
@@ -540,15 +532,15 @@ fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn queue(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     egui::Grid::new("rules")
         .num_columns(2)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .show(ui, |ui| {
             ui.label("Downloads at once");
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut d.max_downloads).range(0..=100).speed(0.1));
-                ui.label(RichText::new("0 means no limit").weak());
+                note(ui, "0 means no limit.");
             });
             ui.end_row();
             ui.checkbox(&mut d.ratio_on, "Stop seeding at ratio");
@@ -564,7 +556,7 @@ fn queue(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn network(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
-    part(ui, "Network interface");
+    section(ui, "Network interface");
     let label = |name: &str| match snap.interfaces.iter().find(|i| i.name == name) {
         Some(i) => format!("{name}  ({})", i.addrs.join(", ")),
         None => format!("{name}  (not connected)"),
@@ -594,18 +586,18 @@ fn network(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         "For a VPN: choose its interface and nothing is sent or received any other way. While \
          that interface is not connected, all traffic is blocked.",
     );
-    part(ui, "Connections");
+    section(ui, "Connections");
     crate::network::page(ui, &mut d.network, d.interface.as_deref(), d.remote_on, snap);
 }
 
 fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
-    ui.add_space(8.0);
+    section(ui, "Access");
     ui.checkbox(&mut d.remote_on, "Remote control from a browser");
     let has_password = snap.settings.remote.has_password();
     ui.add_enabled_ui(d.remote_on, |ui| {
         egui::Grid::new("remote")
             .num_columns(2)
-            .spacing([12.0, 6.0])
+            .spacing(theme::FORM_GRID)
             .show(ui, |ui| {
                 ui.label("Port");
                 ui.add(egui::DragValue::new(&mut d.remote_port).range(1024..=65535));
@@ -626,29 +618,36 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         ui.checkbox(&mut d.remote_lan, "Allow other devices on my network");
         ui.checkbox(&mut d.remote_https, "Use HTTPS");
     });
-    ui.add_space(4.0);
-    let red = ui.visuals().error_fg_color;
+    ui.add_space(theme::space::XS);
     if let Some(problem) = d.remote_problem(snap) {
-        ui.label(RichText::new(problem).small().color(red));
+        crate::theme::error_note(ui, problem);
     } else if let Some(error) = &snap.remote_error {
-        ui.label(RichText::new(error).small().color(red));
+        crate::theme::error_note(ui, error);
     } else if snap.remote_on {
+        section(ui, "Addresses");
         let port = snap.settings.remote.port;
         let scheme = if snap.settings.remote.https { "https" } else { "http" };
-        ui.label(RichText::new(format!("On now. On this computer: {scheme}://localhost:{port}")).small());
+        ui.horizontal_wrapped(|ui| {
+            ui.label("On now. On this computer:");
+            ui.label(RichText::new(format!("{scheme}://localhost:{port}")).monospace());
+        });
         if snap.settings.remote.lan {
             let other = (snap.interfaces.iter())
                 .flat_map(|i| &i.addrs)
                 .find(|a| a.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_loopback()));
             if let Some(addr) = other {
-                ui.label(RichText::new(format!("From a phone: {scheme}://{addr}:{port}")).small());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("From a phone:");
+                    ui.label(RichText::new(format!("{scheme}://{addr}:{port}")).monospace());
+                });
             }
         }
         if let Some(fingerprint) = &snap.remote_fingerprint {
-            ui.label(RichText::new(format!("Certificate fingerprint (SHA-256): {fingerprint}")).small());
+            ui.label(RichText::new("Certificate fingerprint (SHA-256)").weak());
+            ui.label(RichText::new(fingerprint).monospace());
         }
     }
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     note(
         ui,
         if d.remote_https {
@@ -665,11 +664,11 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
 }
 
 fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     crate::comfort::system_page(ui, &mut d.comfort);
     #[cfg(target_os = "macos")]
     {
-        part(ui, "Magnet links and .torrent files");
+        section(ui, "Magnet links and .torrent files");
         let ours = d.handlers.ours();
         ui.horizontal_wrapped(|ui| {
             ui.label(d.handlers.describe());
@@ -679,7 +678,7 @@ fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
             }
         });
         if let Some(problem) = &d.default_app_problem {
-            ui.colored_label(ui.visuals().warn_fg_color, problem);
+            ui.colored_label(crate::theme::palette(ui).danger, problem);
         }
         ui.checkbox(
             &mut d.comfort.keep_default_app,
@@ -689,9 +688,9 @@ fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn about(ui: &mut egui::Ui, out: &mut Outcome) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.label(format!("RustTorrent {}", rusttorrent_core::VERSION));
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.horizontal(|ui| {
         out.open_stats = ui.button("Statistics…").clicked();
         out.open_log = ui.button("Show log…").clicked();
