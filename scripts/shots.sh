@@ -30,20 +30,54 @@ app="$root/target/debug/rusttorrent"
 after="${RUSTTORRENT_SHOT_AFTER:-5}"
 timeout=20
 
+# Every long step (the build, the helpers, the app) runs in the background as $pid and is
+# waited for, so a signal stops it at once: bash only runs a trap after a foreground
+# command ends, but it breaks out of `wait` straight away.
+pid=""
+# Stops the running step, if any, and waits for it to exit (the app holds the data
+# folder's lock).
+stop() {
+    if [ -n "$pid" ]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        pid=""
+    fi
+}
+# Waits for the background step $pid, keeping its exit status.
+finish() {
+    local status=0
+    wait "$pid" || status=$?
+    pid=""
+    return "$status"
+}
+
 # One run per output folder at a time: mkdir either makes the lock or fails, atomically,
 # so a second run stops here instead of deleting the first run's .work folder. The lock
 # goes when the run ends; after a hard kill, remove it by hand.
 lock="$out/.shots.lock"
-if ! mkdir "$lock" 2>/dev/null; then
-    echo "Another shots.sh run is using $out (remove $lock if none is)." >&2
+locked=0
+unlock() {
+    if [ "$locked" = 1 ]; then
+        rmdir "$lock" 2>/dev/null || true
+    fi
+    locked=0
+}
+trap 'stop; unlock' EXIT
+trap 'stop; unlock; exit 130' INT TERM
+if ! err="$(mkdir "$lock" 2>&1)"; then
+    if [ -d "$lock" ]; then
+        echo "Another shots.sh run is using $out (remove $lock if none is)." >&2
+    else
+        echo "Cannot make the lock $lock: $err" >&2
+    fi
     exit 1
 fi
-unlock() { rmdir "$lock" 2>/dev/null || true; }
-trap unlock EXIT
-trap 'unlock; exit 130' INT TERM
+locked=1
 
 echo "Building with the shot feature…"
-(cd "$root" && cargo build -p rusttorrent --features shot)
+cargo build --manifest-path "$root/Cargo.toml" -p rusttorrent --features shot &
+pid=$!
+finish
 
 # A fresh throwaway data folder each time. An earlier run leaves a marker in it; a .work
 # folder without one is someone else's, so it is left alone.
@@ -60,7 +94,7 @@ touch "$marker"
 
 # Sample torrents: a and c have their files in dl (so they finish checking and seed),
 # b's files are missing (so it stays downloading, and is the one shown in the add dialog).
-python3 -I - "$dl" "$torrents" <<'PY'
+python3 -I - "$dl" "$torrents" <<'PY' &
 import hashlib, os, sys
 
 def be(x):
@@ -105,9 +139,11 @@ mk(root, "Public domain audiobooks collection",
    [("book1/ch01.mp3", 400000), ("book1/ch02.mp3", 420000), ("cover.png", 50000)],
    os.path.join(out, "c.torrent"))
 PY
+pid=$!
+finish
 
 # Settings: save into dl, add without asking, and one category.
-python3 -I - "$data/state.json" "$dl" <<'PY'
+python3 -I - "$data/state.json" "$dl" <<'PY' &
 import json, sys
 path, dl = sys.argv[1], sys.argv[2]
 state = {
@@ -117,18 +153,9 @@ state = {
 with open(path, "w") as f:
     json.dump(state, f)
 PY
+pid=$!
+finish
 
-pid=""
-# Stops the running copy, if any, and waits for it to exit (it holds the data folder's lock).
-stop() {
-    if [ -n "$pid" ]; then
-        kill "$pid" 2>/dev/null || true
-        wait "$pid" 2>/dev/null || true
-        pid=""
-    fi
-}
-trap 'stop; unlock' EXIT
-trap 'stop; unlock; exit 130' INT TERM
 
 # Seed: one plain run with the three torrents, until the log says all were added.
 echo "Adding the sample torrents…"
