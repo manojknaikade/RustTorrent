@@ -276,7 +276,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
             });
         });
 
-    let page = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::symmetric(20, 16));
+    let page = egui::Frame::central_panel(ui.style()).inner_margin(crate::theme::space::L as i8);
     egui::CentralPanel::default().frame(page).show(ui, |ui| {
         egui::ScrollArea::vertical()
             .id_salt(d.page)

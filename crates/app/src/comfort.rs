@@ -139,16 +139,11 @@ impl Extras {
     /// Asks whether to sleep or shut down, with the seconds left.
     fn power_window(&mut self, ctx: &egui::Context) {
         if let Some(text) = self.power_error.clone() {
-            let mut open = true;
-            egui::Window::new("All downloads finished")
-                .id(egui::Id::unique(POWER_ID))
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .show(ctx, |ui| {
-                    ui.label(text);
-                });
-            if !open {
+            let title = "All downloads finished";
+            let ((), closing) = crate::window::dialog(ctx, POWER_ID, title, crate::theme::DIALOG_S, |ui| {
+                ui.label(&text);
+            });
+            if closing {
                 self.power_error = None;
             }
         }
@@ -166,53 +161,31 @@ impl Extras {
         } else {
             "The computer"
         };
-        egui::Window::new("All downloads finished")
-            .id(egui::Id::unique(COUNTDOWN_ID))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.label(format!("{computer} will {what} in {left} seconds."));
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        self.countdown = None;
-                    }
-                    if ui.button("Now").clicked() {
-                        self.countdown = Some((std::time::Instant::now(), when));
-                    }
-                });
+        let (mut cancel, mut now) = (false, false);
+        let title = "All downloads finished";
+        let ((), closing) = crate::window::dialog(ctx, COUNTDOWN_ID, title, crate::theme::DIALOG_S, |ui| {
+            ui.label(format!("{computer} will {what} in {left} seconds."));
+            ui.add_space(8.0);
+            // Top aligned: a centred row would fill the window's height, which the dialog
+            // measures to size the window.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                if ui.button("Now").clicked() {
+                    now = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
             });
+        });
+        if now {
+            self.countdown = Some((std::time::Instant::now(), when));
+        } else if cancel || closing {
+            self.countdown = None;
+        }
     }
 
     /// The statistics and log windows, when open.
     pub fn windows(&mut self, ctx: &egui::Context, snap: &Snapshot) {
-        // Esc closes the window on top, unless a dialog or menu is open over it.
-        let open = [
-            (POWER_ID, self.power_error.is_some()),
-            (COUNTDOWN_ID, self.countdown.is_some()),
-        ];
-        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape))
-            && ctx.memory(|m| m.top_modal_layer().is_none())
-            && !egui::Popup::is_any_open(ctx);
-        if esc {
-            let top = ctx.memory(|m| {
-                m.layer_ids()
-                    .filter(|l| open.iter().any(|&(id, on)| on && l.id == egui::Id::unique(id)))
-                    .last()
-            });
-            // A window not drawn yet has no layer; close the newest of those then.
-            let top = top.map(|l| l.id).or_else(|| {
-                open.iter()
-                    .rev()
-                    .find(|(_, on)| *on)
-                    .map(|(id, _)| egui::Id::unique(*id))
-            });
-            match top {
-                Some(id) if id == egui::Id::unique(POWER_ID) => self.power_error = None,
-                Some(id) if id == egui::Id::unique(COUNTDOWN_ID) => self.countdown = None,
-                _ => {}
-            }
-        }
         self.power_window(ctx);
         let mut open_log = false;
         // The statistics and the log are windows of their own (Esc or the close button

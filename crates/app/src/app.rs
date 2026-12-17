@@ -1495,7 +1495,7 @@ impl App {
 
         if let Some(text) = &mut self.add {
             let (mut close, mut submit) = (false, false);
-            let ((), closing) = crate::window::dialog(ctx, "add-window", "Add torrent", 480.0, |ui| {
+            let ((), closing) = crate::window::dialog(ctx, "add-window", "Add torrent", crate::theme::DIALOG_M, |ui| {
                 ui.label("Paste magnet links or web addresses of .torrent files, one per line.");
                 let edit = egui::TextEdit::multiline(text)
                     .desired_rows(4)
@@ -1550,13 +1550,13 @@ impl App {
 
         if self.quit {
             let (mut close, mut quit) = (false, false);
-            let response = egui::Modal::new(egui::Id::unique("quit")).show(ctx, |ui| {
-                ui.set_width(380.0);
-                ui.heading("Quit RustTorrent?");
-                ui.add_space(4.0);
+            let title = "Quit RustTorrent?";
+            let ((), closing) = crate::window::dialog(ctx, "quit-window", title, crate::theme::DIALOG_S, |ui| {
                 ui.label("Some torrents are still downloading. They will go on from where they stopped the next time the app opens.");
                 ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Top aligned: a centred row would fill the window's height, which the dialog
+                // measures to size the window.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     if ui.button(RichText::new("Quit").strong()).clicked() {
                         quit = true;
                     }
@@ -1569,7 +1569,7 @@ impl App {
                 self.quit_ok = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            if quit || close || response.should_close() {
+            if quit || close || closing {
                 self.quit = false;
             }
         }
@@ -1582,7 +1582,7 @@ impl App {
             } else {
                 format!("Remove {n} torrents?")
             };
-            let ((), closing) = crate::window::dialog(ctx, "remove-window", &title, 420.0, |ui| {
+            let ((), closing) = crate::window::dialog(ctx, "remove-window", &title, crate::theme::DIALOG_S, |ui| {
                 for name in dialog.names.iter().take(5) {
                     ui.add(egui::Label::new(name).truncate());
                 }
@@ -1647,7 +1647,7 @@ impl App {
 
         if let Some((key, text, own)) = &mut self.rename {
             let (mut close, mut save) = (false, false);
-            let ((), closing) = crate::window::dialog(ctx, "rename-window", "Rename", 360.0, |ui| {
+            let ((), closing) = crate::window::dialog(ctx, "rename-window", "Rename", crate::theme::DIALOG_S, |ui| {
                 ui.label("The name the list shows. The files on disk keep their names.");
                 let r = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -1687,7 +1687,7 @@ impl App {
             let (mut close, mut save) = (false, false);
             let what = if dialog.tag { "tag" } else { "category" };
             let title = format!("New {what}");
-            let ((), closing) = crate::window::dialog(ctx, "name-window", &title, 320.0, |ui| {
+            let ((), closing) = crate::window::dialog(ctx, "name-window", &title, crate::theme::DIALOG_S, |ui| {
                 let n = dialog.keys.len();
                 ui.label(if n == 0 {
                     format!("Name of the new {what}")
@@ -1772,7 +1772,7 @@ impl App {
             let (mut close, mut save) = (false, false);
             let core = &self.core;
             let snap = &self.snap;
-            let ((), closing) = crate::window::dialog(ctx, "feeds-window", "Feeds", 560.0, |ui| {
+            let ((), closing) = crate::window::dialog(ctx, "feeds-window", "Feeds", crate::theme::DIALOG_L, |ui| {
                 ui.label(
                     RichText::new(
                         "RSS and Atom feeds are read every 15 minutes. Every item whose title has all \

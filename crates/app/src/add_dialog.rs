@@ -104,7 +104,7 @@ impl AddQueue {
         } else {
             "Add torrent".to_owned()
         };
-        let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, 520.0, |ui| {
+        let ((), closing) = crate::window::dialog(ctx, "add-choices-window", &title, crate::theme::DIALOG_L, |ui| {
             let name = found.map(|f| f.name.clone()).unwrap_or_else(|| form.text.clone());
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
             ui.add_space(6.0);

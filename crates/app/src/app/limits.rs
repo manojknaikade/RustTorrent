@@ -29,7 +29,7 @@ impl LimitsDialog {
     pub(super) fn show(&mut self, ctx: &egui::Context, core: &Core) -> bool {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
-        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", 460.0, |ui| {
+        let ((), closing) = crate::window::dialog(ctx, ID, "Limits", crate::theme::DIALOG_M, |ui| {
             ui.label(crate::theme::section_heading("Slow mode"));
             ui.add_space(crate::theme::space::XS);
             egui::Grid::new("slow")

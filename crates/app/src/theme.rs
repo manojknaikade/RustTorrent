@@ -257,8 +257,10 @@ fn filled_button(fill: Color32, text: impl Into<String>) -> egui::Button<'static
 /// (it ends up rightmost), then Cancel, then any message about why the primary is off.
 pub fn button_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.add_space(space::M);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add)
-        .inner
+    // Top-aligned, so the row is only as tall as its buttons: centred, it would take
+    // all the height left, and a dialog (which sizes itself to its contents) could
+    // never shrink.
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), add).inner
 }
 
 // Banners.
