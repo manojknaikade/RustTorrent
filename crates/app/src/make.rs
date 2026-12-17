@@ -78,6 +78,11 @@ impl CreateDialog {
         let (Some(source), Some(save_to)) = (self.source.clone(), self.save_to.clone()) else {
             return;
         };
+        // The core turns a new one down while another is still being made (or stopped),
+        // and this window would then wait for a job that never comes.
+        if earlier_running(snap) {
+            return;
+        }
         self.after = Some(snap.making.as_ref().map_or(0, |m| m.job));
         self.error = None;
         core.send(Command::CreateTorrent(MakeOptions {
@@ -123,6 +128,12 @@ impl CreateDialog {
                 ui.add(egui::ProgressBar::new(progress).text(text).desired_height(18.0));
                 ui.add_space(6.0);
             }
+            if !working && earlier_running(snap) {
+                ui.label(
+                    RichText::new("The torrent made before is still stopping. Create works again once it has.").weak(),
+                );
+                ui.add_space(6.0);
+            }
             if let Some(e) = &self.error {
                 ui.label(
                     RichText::new(format!("Could not create it: {e}")).color(egui::Color32::from_rgb(220, 80, 70)),
@@ -136,7 +147,7 @@ impl CreateDialog {
                             core.send(Command::CancelCreate);
                         }
                     } else {
-                        let ready = self.source.is_some() && self.save_to.is_some();
+                        let ready = self.source.is_some() && self.save_to.is_some() && !earlier_running(snap);
                         if ui
                             .add_enabled(ready, egui::Button::new(RichText::new("Create").strong()))
                             .clicked()
@@ -245,4 +256,9 @@ impl CreateDialog {
                 ui.end_row();
             });
     }
+}
+
+/// Whether a torrent is still being made (or stopped) by an earlier window.
+fn earlier_running(snap: &Snapshot) -> bool {
+    snap.making.as_ref().is_some_and(|m| m.result.is_none())
 }
