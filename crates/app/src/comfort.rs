@@ -165,10 +165,7 @@ impl Extras {
         let title = "All downloads finished";
         let ((), closing) = crate::window::dialog(ctx, COUNTDOWN_ID, title, crate::theme::DIALOG_S, |ui| {
             ui.label(format!("{computer} will {what} in {left} seconds."));
-            ui.add_space(8.0);
-            // Top aligned: a centred row would fill the window's height, which the dialog
-            // measures to size the window.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            crate::theme::button_row(ui, |ui| {
                 if ui.button("Now").clicked() {
                     now = true;
                 }
@@ -402,6 +399,35 @@ fn peaks(series: &[(u64, u64)]) -> (u64, u64) {
     series.iter().fold((0, 0), |(d, u), &(sd, su)| (d.max(sd), u.max(su)))
 }
 
+/// The area under the download line, then both lines.
+fn lines(
+    painter: &egui::Painter,
+    series: &[(u64, u64)],
+    at: impl Fn(usize, u64) -> Pos2,
+    bottom: f32,
+    labels: bool,
+    down: Color32,
+    up: Color32,
+) {
+    let mut mesh = egui::Mesh::default();
+    let shade = down.gamma_multiply(0.25);
+    for (i, &(d, _)) in series.iter().enumerate() {
+        let p = at(i, d);
+        mesh.colored_vertex(p, shade);
+        mesh.colored_vertex(Pos2::new(p.x, bottom), shade);
+        if i > 0 {
+            let k = (i as u32) * 2;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k, k + 1);
+        }
+    }
+    painter.add(Shape::mesh(mesh));
+    let width = if labels { 1.5 } else { 1.0 };
+    let line = |pick: fn(&(u64, u64)) -> u64| series.iter().enumerate().map(|(i, s)| at(i, pick(s))).collect();
+    painter.add(Shape::line(line(|s| s.1), Stroke::new(width, up)));
+    painter.add(Shape::line(line(|s| s.0), Stroke::new(width, down)));
+}
+
 /// Download and upload speed over the last few minutes, newest on the right.
 pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -443,24 +469,17 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
     let p = crate::theme::palette_of(visuals);
     let (down, up) = (p.down(), p.up());
 
-    // The area under the download line, then both lines.
-    let mut mesh = egui::Mesh::default();
-    let shade = down.gamma_multiply(0.25);
-    for (i, &(d, _)) in series.iter().enumerate() {
-        let p = at(i, d);
-        mesh.colored_vertex(p, shade);
-        mesh.colored_vertex(Pos2::new(p.x, inner.bottom()), shade);
-        if i > 0 {
-            let k = (i as u32) * 2;
-            mesh.add_triangle(k - 2, k - 1, k);
-            mesh.add_triangle(k - 1, k, k + 1);
-        }
+    if peak == 0 {
+        // Idle: a weak baseline only. A coloured line along the bottom would read as a
+        // focused text field next to the search field.
+        painter.hline(
+            inner.x_range(),
+            inner.bottom(),
+            Stroke::new(1.0, visuals.weak_text_color()),
+        );
+    } else {
+        lines(&painter, &series, at, inner.bottom(), labels, down, up);
     }
-    painter.add(Shape::mesh(mesh));
-    let width = if labels { 1.5 } else { 1.0 };
-    let line = |pick: fn(&(u64, u64)) -> u64| series.iter().enumerate().map(|(i, s)| at(i, pick(s))).collect();
-    painter.add(Shape::line(line(|s| s.1), Stroke::new(width, up)));
-    painter.add(Shape::line(line(|s| s.0), Stroke::new(width, down)));
 
     if labels {
         let font = crate::theme::font::caption();

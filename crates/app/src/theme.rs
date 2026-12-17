@@ -229,12 +229,15 @@ pub fn warning_note(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Respons
     ui.label(RichText::new(text).small().color(c))
 }
 
-/// What an empty list or panel shows: centred, weak.
+/// What an empty list or panel shows: weak, centred across, 24 below the top. Takes only
+/// the height of its text, so it also fits in a dialog that sizes itself to its contents.
 pub fn empty(ui: &mut egui::Ui, text: impl Into<String>) {
     let text = text.into();
-    ui.centered_and_justified(|ui| {
-        ui.label(RichText::new(text).weak());
+    ui.add_space(space::XL);
+    ui.vertical_centered(|ui| {
+        ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
     });
+    ui.add_space(space::XL);
 }
 
 // Buttons.
@@ -261,6 +264,26 @@ pub fn button_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) ->
     // all the height left, and a dialog (which sizes itself to its contents) could
     // never shrink.
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), add).inner
+}
+
+/// A dialog's button row with extra actions ("+ Add feed") at its left end: `left` adds
+/// those left to right, then `right` adds the buttons as in [`button_row`].
+pub fn button_row_with<L, R>(
+    ui: &mut egui::Ui,
+    left: impl FnOnce(&mut egui::Ui) -> L,
+    right: impl FnOnce(&mut egui::Ui) -> R,
+) -> (L, R) {
+    ui.add_space(space::M);
+    // A horizontal row is as tall as one control, so the right part, top aligned, stays
+    // that tall too.
+    ui.horizontal(|ui| {
+        let l = left(ui);
+        let r = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Min), right)
+            .inner;
+        (l, r)
+    })
+    .inner
 }
 
 // Banners.
@@ -292,58 +315,89 @@ pub fn banner(ui: &mut egui::Ui, role: Color32, text: impl Into<String>, action:
 // Progress.
 
 /// A progress bar `height` high filling the width, in `fill`, with `text` in the middle.
-/// The fill is cut to the track, so a small fraction shows as a sliver.
+/// The fill is cut to the track, so a small fraction shows as a sliver. The text is drawn
+/// in the strong text colour over the track and in white or near-black, whichever reads
+/// better, over the fill, so it is readable wherever the edge of the fill falls.
 pub fn progress(ui: &mut egui::Ui, fraction: f32, fill: Color32, height: f32, text: Option<String>) -> egui::Response {
-    let fraction = fraction.clamp(0.0, 1.0);
+    let fraction = if fraction.is_nan() {
+        0.0
+    } else {
+        fraction.clamp(0.0, 1.0)
+    };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
     let spoken = text.clone().unwrap_or_else(|| format!("{:.0}%", fraction * 100.0));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &spoken));
     if ui.is_rect_visible(rect) {
         let visuals = ui.visuals();
         let painter = ui.painter();
-        painter.rect_filled(rect, RADIUS_BAR, visuals.extreme_bg_color);
+        let clip = painter.clip_rect();
+        let edge = rect.left() + rect.width() * fraction;
+        let done = Rect::from_min_max(rect.min, egui::pos2(edge, rect.bottom()));
+        let rest = Rect::from_min_max(egui::pos2(edge, rect.top()), rect.max);
+        // The inset colour is white in the light theme: a thin border keeps the track
+        // visible on a white row.
+        let border = visuals.widgets.noninteractive.bg_stroke;
+        painter.rect(
+            rect,
+            RADIUS_BAR,
+            visuals.extreme_bg_color,
+            border,
+            egui::StrokeKind::Inside,
+        );
         if fraction > 0.0 {
-            let done = Rect::from_min_max(
-                rect.min,
-                egui::pos2(rect.left() + rect.width() * fraction, rect.bottom()),
-            );
             painter
-                .with_clip_rect(done.intersect(painter.clip_rect()))
+                .with_clip_rect(done.intersect(clip))
                 .rect_filled(rect, RADIUS_BAR, fill);
         }
         if let Some(text) = text {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                text,
-                font::caption(),
-                visuals.strong_text_color(),
-            );
+            let galley = painter.layout_no_wrap(text, font::caption(), Color32::PLACEHOLDER);
+            let pos = rect.center() - galley.size() / 2.0;
+            let on_track = visuals.strong_text_color();
+            painter
+                .with_clip_rect(rest.intersect(clip))
+                .galley(pos, galley.clone(), on_track);
+            if fraction > 0.0 {
+                painter
+                    .with_clip_rect(done.intersect(clip))
+                    .galley(pos, galley, text_on(fill));
+            }
         }
     }
     response
 }
 
+/// Text over a coloured fill: white or near-black, whichever contrasts more with it.
+pub fn text_on(fill: Color32) -> Color32 {
+    const DARK_TEXT: Color32 = hex(0x141414);
+    if contrast(Color32::WHITE, fill) >= contrast(DARK_TEXT, fill) {
+        Color32::WHITE
+    } else {
+        DARK_TEXT
+    }
+}
+
+/// Relative luminance (WCAG).
+fn luminance(c: Color32) -> f64 {
+    let lin = |v: u8| {
+        let v = v as f64 / 255.0;
+        if v <= 0.039_28 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+}
+
+/// Contrast ratio between two colours (WCAG), 1 to 21.
+fn contrast(a: Color32, b: Color32) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn luminance(c: Color32) -> f64 {
-        let lin = |v: u8| {
-            let v = v as f64 / 255.0;
-            if v <= 0.039_28 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
-    }
-
-    fn contrast(a: Color32, b: Color32) -> f64 {
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
 
     fn check(p: &Palette, backgrounds: [Color32; 2]) {
         let text = [
@@ -380,5 +434,17 @@ mod tests {
         assert!(contrast(SELECTION_LIGHT.1, SELECTION_LIGHT.0) >= 4.5);
         // Normal text stays readable on a selected row.
         assert!(contrast(v.text_color(), SELECTION_LIGHT.0) >= 4.5);
+    }
+
+    #[test]
+    fn progress_text_is_readable_on_every_fill() {
+        for p in [&DARK, &LIGHT] {
+            for c in [
+                p.accent, p.danger, p.warning, p.success, p.busy, p.neutral, p.queued, p.complete,
+            ] {
+                let r = contrast(text_on(c), c);
+                assert!(r >= 3.0, "text on {c:?}: {r:.2}");
+            }
+        }
     }
 }

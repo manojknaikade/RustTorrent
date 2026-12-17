@@ -211,10 +211,9 @@ impl AddQueue {
                     crate::theme::note(ui, "You can add it now. Then all files will be downloaded.");
                 }
             }
-            ui.add_space(8.0);
             let none_chosen = !form.files.is_empty() && !form.files.iter().any(|on| *on);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = egui::Button::new(RichText::new("Add").strong());
+            crate::theme::button_row(ui, |ui| {
+                let button = crate::theme::primary_button(ui, "Add");
                 if ui
                     .add_enabled(!none_chosen, button)
                     .on_disabled_hover_text("Choose at least one file.")

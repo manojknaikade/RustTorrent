@@ -279,9 +279,11 @@ and menu headers (`Change ▾`) have no ellipsis.
 
 One widget, `theme::progress(ui, fraction, state, height)`:
 
-- Track: inset colour; fill: the state's role colour, full strength; radius 4.
+- Track: inset colour with a 1 px border (the inset colour is white in the light theme);
+  fill: the state's role colour, full strength; radius 4.
 - The fill is clipped to the track, so at 0–3 % it is a thin sliver, never a round blob.
-- Text inside: `caption`, the strong text colour, centred. In rows: `42.5%`, or the
+- Text inside: `caption`, centred: the strong text colour over the track, and white or
+  near-black (whichever contrasts more, `theme::text_on`) over the fill. In rows: `42.5%`, or the
   state word plus percent when the state matters (`Queued 30%`). Files list: no text.
 - Heights: 12 in rows (torrent list, files), 16 in the details panel.
 

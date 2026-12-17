@@ -127,12 +127,7 @@ impl CreateDialog {
                     format!("{} of {}", format::bytes(done), format::bytes(total))
                 };
                 let fill = crate::theme::palette(ui).info();
-                ui.add(
-                    egui::ProgressBar::new(progress)
-                        .fill(fill)
-                        .text(text)
-                        .desired_height(18.0),
-                );
+                crate::theme::progress(ui, progress, fill, 16.0, Some(text));
                 ui.add_space(6.0);
             }
             if !working && earlier_running(snap) {
@@ -145,25 +140,23 @@ impl CreateDialog {
                 ui.label(RichText::new(format!("Could not create it: {e}")).color(crate::theme::palette(ui).danger));
                 ui.add_space(6.0);
             }
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if working {
-                        if ui.button("Cancel").clicked() {
-                            core.send(Command::CancelCreate);
-                        }
-                    } else {
-                        let ready = self.source.is_some() && self.save_to.is_some() && !earlier_running(snap);
-                        if ui
-                            .add_enabled(ready, egui::Button::new(RichText::new("Create").strong()))
-                            .clicked()
-                        {
-                            self.start(core, snap);
-                        }
-                        if ui.button("Close").clicked() {
-                            close = true;
-                        }
+            crate::theme::button_row(ui, |ui| {
+                if working {
+                    if ui.button("Cancel").clicked() {
+                        core.send(Command::CancelCreate);
                     }
-                });
+                } else {
+                    let ready = self.source.is_some() && self.save_to.is_some() && !earlier_running(snap);
+                    if ui
+                        .add_enabled(ready, crate::theme::primary_button(ui, "Create"))
+                        .clicked()
+                    {
+                        self.start(core, snap);
+                    }
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                }
             });
         });
         if working {

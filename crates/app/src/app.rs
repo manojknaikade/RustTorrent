@@ -295,12 +295,8 @@ fn bar(ui: &mut egui::Ui, t: &TorrentView) {
         State::Blocked => format!("Blocked  {:.0}%", t.progress() * 100.0),
         _ => format!("{:.1}%", t.progress() * 100.0),
     };
-    ui.add(
-        egui::ProgressBar::new(t.progress())
-            .fill(crate::theme::state_color(ui, t.state))
-            .text(RichText::new(text).small())
-            .desired_height(14.0),
-    );
+    let fill = crate::theme::state_color(ui, t.state);
+    crate::theme::progress(ui, t.progress(), fill, 12.0, Some(text));
 }
 
 impl App {
@@ -496,31 +492,37 @@ impl App {
         }
         // Without a way to restart from here, the user does it.
         let can_restart = cfg!(unix) && self.restart_error.is_none();
-        egui::Panel::top("updated").show(ui, |ui| {
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                let text = match &self.restart_error {
-                    Some(e) => format!("Could not restart RustTorrent ({e}). Quit it and open it again."),
-                    None if can_restart => {
-                        "A new version of RustTorrent was installed while this one ran. Restart to use it.".to_owned()
-                    }
-                    None => "A new version of RustTorrent was installed while this one ran. \
-                             Quit it and open it again to use it."
+        egui::Panel::top("updated").frame(egui::Frame::new()).show(ui, |ui| {
+            let p = crate::theme::palette(ui);
+            let (role, text) = match &self.restart_error {
+                Some(e) => (
+                    p.danger,
+                    format!("Could not restart RustTorrent ({e}). Quit it and open it again."),
+                ),
+                None if can_restart => (
+                    p.info(),
+                    "A new version of RustTorrent was installed while this one ran. Restart to use it.".to_owned(),
+                ),
+                None => (
+                    p.info(),
+                    "A new version of RustTorrent was installed while this one ran. \
+                     Quit it and open it again to use it."
                         .to_owned(),
-                };
-                ui.label(RichText::new(text).strong());
-                #[cfg(unix)]
-                if can_restart && ui.button("Restart").clicked() {
-                    match self.update.relaunch_after_exit() {
-                        Ok(()) => {
-                            self.quit_ok = true;
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                        Err(e) => self.restart_error = Some(e.to_string()),
+                ),
+            };
+            let restart = crate::theme::banner(ui, role, text, can_restart.then_some("Restart"));
+            #[cfg(unix)]
+            if restart {
+                match self.update.relaunch_after_exit() {
+                    Ok(()) => {
+                        self.quit_ok = true;
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
+                    Err(e) => self.restart_error = Some(e.to_string()),
                 }
-            });
-            ui.add_space(4.0);
+            }
+            #[cfg(not(unix))]
+            let _ = restart;
         });
     }
 
@@ -666,9 +668,7 @@ impl App {
             .as_ref()
             .and_then(|k| snap.torrents.iter().find(|t| &t.key == k))
         else {
-            ui.centered_and_justified(|ui| {
-                ui.label(RichText::new("Select a torrent to see its details").weak());
-            });
+            crate::theme::empty(ui, "Select a torrent to see its details.");
             return;
         };
         ui.add_space(6.0);
@@ -706,12 +706,9 @@ impl App {
             ui.label(RichText::new(e).color(crate::theme::palette(ui).danger));
             ui.add_space(4.0);
         }
-        ui.add(
-            egui::ProgressBar::new(t.progress())
-                .fill(crate::theme::state_color(ui, t.state))
-                .text(RichText::new(format!("{:.1}%", t.progress() * 100.0)).small())
-                .desired_height(18.0),
-        );
+        let fill = crate::theme::state_color(ui, t.state);
+        let text = format!("{:.1}%", t.progress() * 100.0);
+        crate::theme::progress(ui, t.progress(), fill, 16.0, Some(text));
         if let Some(map) = self.snap.pieces.as_ref().filter(|m| m.key == t.key) {
             ui.add_space(2.0);
             crate::comfort::piece_strip(ui, map, crate::theme::palette(ui).info());
@@ -900,7 +897,7 @@ impl App {
     fn files(&mut self, ui: &mut egui::Ui, t: &TorrentView) {
         let n = t.files.len();
         if n == 0 {
-            ui.label(RichText::new("The file list has not arrived yet.").weak());
+            crate::theme::empty(ui, "The file list has not arrived yet.");
             return;
         }
         let is_on = |i: usize| t.selected.as_ref().is_none_or(|s| s.contains(&i));
@@ -926,29 +923,48 @@ impl App {
                 },
             );
         }
-        egui::ScrollArea::vertical()
+        let fill = crate::theme::state_color(ui, t.state);
+        let height = ui.available_height();
+        TableBuilder::new(ui)
+            .id_salt("files")
+            .striped(true)
             .auto_shrink(false)
-            .show_rows(ui, 20.0, n, |ui, range| {
-                for i in range {
+            .max_scroll_height(height)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+            .column(Column::exact(18.0))
+            .column(Column::remainder().at_least(120.0).clip(true))
+            .column(Column::exact(70.0))
+            .column(Column::exact(110.0))
+            .column(Column::exact(80.0))
+            .column(Column::exact(120.0))
+            .body(|body| {
+                body.rows(20.0, n, |mut row| {
+                    let i = row.index();
                     let f = &t.files[i];
-                    ui.horizontal(|ui| {
+                    row.col(|ui| {
                         let mut on = is_on(i);
                         if ui.checkbox(&mut on, "").changed() {
                             change = Some((0..n).filter(|&k| if k == i { on } else { is_on(k) }).collect());
                         }
+                    });
+                    row.col(|ui| {
+                        ui.add(egui::Label::new(&f.name).truncate()).on_hover_text(&f.name);
+                    });
+                    row.col(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(format::bytes(f.len)).weak());
+                        });
+                    });
+                    row.col(|ui| {
                         let done = t.file_done.get(i).copied().unwrap_or(0);
                         let p = if f.len == 0 {
                             1.0
                         } else {
                             (done as f64 / f.len as f64) as f32
                         };
-                        let fill = crate::theme::state_color(ui, t.state);
-                        ui.add(
-                            egui::ProgressBar::new(p)
-                                .fill(fill)
-                                .desired_width(110.0)
-                                .desired_height(10.0),
-                        );
+                        crate::theme::progress(ui, p, fill, 12.0, None);
+                    });
+                    row.col(|ui| {
                         let now = t.priorities.get(i);
                         egui::ComboBox::from_id_salt(("priority", i))
                             .width(70.0)
@@ -960,10 +976,8 @@ impl App {
                                     }
                                 }
                             });
-                        ui.add_sized(
-                            [70.0, 18.0],
-                            egui::Label::new(RichText::new(format::bytes(f.len)).weak()),
-                        );
+                    });
+                    row.col(|ui| {
                         if ui
                             .small_button("Play")
                             .on_hover_text("Open in VLC, or else the browser, while it downloads")
@@ -978,9 +992,8 @@ impl App {
                         {
                             play = Some((i, true));
                         }
-                        ui.add(egui::Label::new(&f.name).truncate());
                     });
-                }
+                });
             });
         if let Some((file, copy)) = play {
             let ready = self.snap.streams.iter().find(|s| s.key == t.key && s.file == file);
@@ -1019,14 +1032,12 @@ impl App {
         let snap = self.snap.clone();
         let all = &snap.torrents;
         if all.is_empty() {
-            ui.centered_and_justified(|ui| {
-                let text = if snap.ready {
-                    "No torrents yet.\nDrop a .torrent file here, or click “+ Add torrent” to paste a magnet link."
-                } else {
-                    "Starting…"
-                };
-                ui.label(RichText::new(text).weak());
-            });
+            let text = if snap.ready {
+                "No torrents yet.\nDrop a .torrent file here, or click “+ Add torrent” to paste a magnet link."
+            } else {
+                "Starting…"
+            };
+            crate::theme::empty(ui, text);
             return;
         }
         let heads = [
@@ -1505,32 +1516,34 @@ impl App {
                 if text.is_empty() && !r.has_focus() {
                     r.request_focus();
                 }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Choose .torrent files…").clicked() {
-                        let picked = rfd::FileDialog::new()
-                            .add_filter("Torrent files", &["torrent"])
-                            .pick_files();
-                        if let Some(files) = picked {
-                            for f in files {
-                                texts.push(f.to_string_lossy().into_owned());
+                let (picked, ()) = crate::theme::button_row_with(
+                    ui,
+                    |ui| {
+                        let mut picked = false;
+                        if ui.button("Choose .torrent files…").clicked() {
+                            let files = rfd::FileDialog::new()
+                                .add_filter("Torrent files", &["torrent"])
+                                .pick_files();
+                            if let Some(files) = files {
+                                for f in files {
+                                    texts.push(f.to_string_lossy().into_owned());
+                                }
+                                picked = true;
                             }
-                            submit = true;
                         }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        picked
+                    },
+                    |ui| {
                         let ready = !text.trim().is_empty();
-                        if ui
-                            .add_enabled(ready, egui::Button::new(RichText::new("Add").strong()))
-                            .clicked()
-                        {
+                        if ui.add_enabled(ready, crate::theme::primary_button(ui, "Add")).clicked() {
                             submit = true;
                         }
                         if ui.button("Cancel").clicked() {
                             close = true;
                         }
-                    });
-                });
+                    },
+                );
+                submit |= picked;
             });
             if submit {
                 for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -1553,11 +1566,8 @@ impl App {
             let title = "Quit RustTorrent?";
             let ((), closing) = crate::window::dialog(ctx, "quit-window", title, crate::theme::DIALOG_S, |ui| {
                 ui.label("Some torrents are still downloading. They will go on from where they stopped the next time the app opens.");
-                ui.add_space(8.0);
-                // Top aligned: a centred row would fill the window's height, which the dialog
-                // measures to size the window.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.button(RichText::new("Quit").strong()).clicked() {
+                crate::theme::button_row(ui, |ui| {
+                    if ui.add(crate::theme::primary_button(ui, "Quit")).clicked() {
                         quit = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -1591,14 +1601,13 @@ impl App {
                 }
                 ui.add_space(6.0);
                 ui.checkbox(&mut dialog.delete_files, "Also delete the downloaded files");
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let label = if dialog.delete_files {
-                        "Remove and delete files"
+                crate::theme::button_row(ui, |ui| {
+                    let button = if dialog.delete_files {
+                        crate::theme::danger_button(ui, "Remove and delete files")
                     } else {
-                        "Remove"
+                        crate::theme::primary_button(ui, "Remove")
                     };
-                    if ui.button(RichText::new(label).strong()).clicked() {
+                    if ui.add(button).clicked() {
                         confirm = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -1655,19 +1664,26 @@ impl App {
                 } else if !r.has_focus() {
                     r.request_focus();
                 }
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(RichText::new("Save").strong()).clicked() {
-                        save = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
-                    if !own.is_empty() && ui.button("Use its own name").on_hover_text(own.clone()).clicked() {
-                        text.clear();
-                        save = true;
-                    }
-                });
+                let (own_name, ()) = crate::theme::button_row_with(
+                    ui,
+                    |ui| {
+                        let own_name =
+                            !own.is_empty() && ui.button("Use its own name").on_hover_text(own.clone()).clicked();
+                        if own_name {
+                            text.clear();
+                        }
+                        own_name
+                    },
+                    |ui| {
+                        if ui.add(crate::theme::primary_button(ui, "Save")).clicked() {
+                            save = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    },
+                );
+                save |= own_name;
             });
             if save {
                 // The torrent's own name typed back means no name of the user's.
@@ -1721,9 +1737,8 @@ impl App {
                         ui.add(egui::Label::new(text).truncate());
                     });
                 }
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(RichText::new("Save").strong()).clicked() {
+                crate::theme::button_row(ui, |ui| {
+                    if ui.add(crate::theme::primary_button(ui, "Save")).clicked() {
                         save = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -1786,7 +1801,7 @@ impl App {
                 let mut bad = false;
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                     if dialog.feeds.is_empty() {
-                        ui.label(RichText::new("No feeds yet.").weak());
+                        crate::theme::empty(ui, "No feeds yet. Click “+ Add feed” to add one.");
                     }
                     for (i, feed) in dialog.feeds.iter_mut().enumerate() {
                         ui.push_id(i, |ui| {
@@ -1872,30 +1887,29 @@ impl App {
                         core.send(Command::PreviewFeed(None));
                     }
                 }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button("+ Add feed").clicked() {
-                        dialog.feeds.push(Feed::default());
-                        dialog.categories.push(String::new());
-                    }
-                    if ui
-                        .add_enabled(!snap.feeds.is_empty(), egui::Button::new("Read all now"))
-                        .clicked()
-                    {
-                        core.send(Command::CheckFeeds);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::theme::button_row_with(
+                    ui,
+                    |ui| {
+                        if ui.button("+ Add feed").clicked() {
+                            dialog.feeds.push(Feed::default());
+                            dialog.categories.push(String::new());
+                        }
                         if ui
-                            .add_enabled(!bad, egui::Button::new(RichText::new("Save").strong()))
+                            .add_enabled(!snap.feeds.is_empty(), egui::Button::new("Read all now"))
                             .clicked()
                         {
+                            core.send(Command::CheckFeeds);
+                        }
+                    },
+                    |ui| {
+                        if ui.add_enabled(!bad, crate::theme::primary_button(ui, "Save")).clicked() {
                             save = true;
                         }
                         if ui.button("Cancel").clicked() {
                             close = true;
                         }
-                    });
-                });
+                    },
+                );
             });
             if save {
                 let feeds = dialog
@@ -1927,7 +1941,7 @@ fn now() -> u64 {
 
 fn peers(ui: &mut egui::Ui, t: &TorrentView, core: &Core) {
     if t.peers.is_empty() {
-        ui.label(RichText::new("No connected peers.").weak());
+        crate::theme::empty(ui, "No connected peers.");
         return;
     }
     let height = ui.available_height();
@@ -2022,7 +2036,10 @@ impl App {
         }
         ui.add_space(4.0);
         if t.trackers.is_empty() {
-            ui.label(RichText::new("This torrent has no trackers. Peers are found through the DHT network.").weak());
+            crate::theme::empty(
+                ui,
+                "This torrent has no trackers. Peers are found through the DHT network.",
+            );
             return;
         }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -2190,27 +2207,19 @@ impl App {
 
         egui::Panel::top("bar").show(ui, |ui| self.top_bar(ui));
         if let Some(why) = self.snap.blocked.clone().filter(|_| self.snap.ready) {
-            egui::Panel::top("blocked").show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(why).strong().color(crate::theme::palette(ui).danger));
-                    if ui.button("Settings…").clicked() {
-                        self.open_settings(ui.ctx());
-                    }
-                });
-                ui.add_space(4.0);
+            egui::Panel::top("blocked").frame(egui::Frame::new()).show(ui, |ui| {
+                let danger = crate::theme::palette(ui).danger;
+                if crate::theme::banner(ui, danger, why, Some("Settings…")) {
+                    self.open_settings(ui.ctx());
+                }
             });
         }
         if let Some(why) = self.snap.stalled.clone() {
-            egui::Panel::top("stalled").show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(why).strong().color(crate::theme::palette(ui).danger));
-                    if ui.button("Show Log").clicked() {
-                        self.extras.open_log();
-                    }
-                });
-                ui.add_space(4.0);
+            egui::Panel::top("stalled").frame(egui::Frame::new()).show(ui, |ui| {
+                let danger = crate::theme::palette(ui).danger;
+                if crate::theme::banner(ui, danger, why, Some("Show log…")) {
+                    self.extras.open_log();
+                }
             });
         }
         self.update_bar(ui);

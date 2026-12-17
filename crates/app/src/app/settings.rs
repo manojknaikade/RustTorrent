@@ -261,7 +261,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
         .frame(buttons)
         .show(ui, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let save = egui::Button::new(RichText::new("Save").strong());
+                let save = theme::primary_button(ui, "Save");
                 if ui.add_enabled(problem.is_none(), save).clicked() {
                     save_all(d, core, snap);
                     out.close = true;
