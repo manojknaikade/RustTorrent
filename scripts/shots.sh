@@ -30,6 +30,18 @@ app="$root/target/debug/rusttorrent"
 after="${RUSTTORRENT_SHOT_AFTER:-5}"
 timeout=20
 
+# One run per output folder at a time: mkdir either makes the lock or fails, atomically,
+# so a second run stops here instead of deleting the first run's .work folder. The lock
+# goes when the run ends; after a hard kill, remove it by hand.
+lock="$out/.shots.lock"
+if ! mkdir "$lock" 2>/dev/null; then
+    echo "Another shots.sh run is using $out (remove $lock if none is)." >&2
+    exit 1
+fi
+unlock() { rmdir "$lock" 2>/dev/null || true; }
+trap unlock EXIT
+trap 'unlock; exit 130' INT TERM
+
 echo "Building with the shot feature…"
 (cd "$root" && cargo build -p rusttorrent --features shot)
 
@@ -115,8 +127,8 @@ stop() {
         pid=""
     fi
 }
-trap stop EXIT
-trap 'stop; exit 130' INT TERM
+trap 'stop; unlock' EXIT
+trap 'stop; unlock; exit 130' INT TERM
 
 # Seed: one plain run with the three torrents, until the log says all were added.
 echo "Adding the sample torrents…"
