@@ -1485,10 +1485,7 @@ impl App {
 
         if let Some(text) = &mut self.add {
             let (mut close, mut submit) = (false, false);
-            let response = egui::Modal::new(egui::Id::unique("add")).show(ctx, |ui| {
-                ui.set_width(480.0);
-                ui.heading("Add torrent");
-                ui.add_space(4.0);
+            let ((), closing) = crate::window::dialog(ctx, "add-window", "Add torrent", 480.0, |ui| {
                 ui.label("Paste magnet links or web addresses of .torrent files, one per line.");
                 let edit = egui::TextEdit::multiline(text)
                     .desired_rows(4)
@@ -1531,7 +1528,7 @@ impl App {
                 }
                 close = true;
             }
-            if close || response.should_close() {
+            if close || closing {
                 self.add = None;
             }
         }
@@ -1569,15 +1566,13 @@ impl App {
 
         if let Some(dialog) = &mut self.remove {
             let (mut close, mut confirm) = (false, false);
-            let response = egui::Modal::new(egui::Id::unique("remove")).show(ctx, |ui| {
-                ui.set_width(420.0);
-                let n = dialog.keys.len();
-                ui.heading(if n == 1 {
-                    "Remove torrent?".to_owned()
-                } else {
-                    format!("Remove {n} torrents?")
-                });
-                ui.add_space(4.0);
+            let n = dialog.keys.len();
+            let title = if n == 1 {
+                "Remove torrent?".to_owned()
+            } else {
+                format!("Remove {n} torrents?")
+            };
+            let ((), closing) = crate::window::dialog(ctx, "remove-window", &title, 420.0, |ui| {
                 for name in dialog.names.iter().take(5) {
                     ui.add(egui::Label::new(name).truncate());
                 }
@@ -1608,7 +1603,7 @@ impl App {
                 });
                 close = true;
             }
-            if close || response.should_close() {
+            if close || closing {
                 self.remove = None;
             }
         }
@@ -1629,10 +1624,7 @@ impl App {
 
         if let Some((key, text, own)) = &mut self.rename {
             let (mut close, mut save) = (false, false);
-            let response = egui::Modal::new(egui::Id::unique("rename")).show(ctx, |ui| {
-                ui.set_width(360.0);
-                ui.heading("Rename");
-                ui.add_space(4.0);
+            let ((), closing) = crate::window::dialog(ctx, "rename-window", "Rename", 360.0, |ui| {
                 ui.label("The name the list shows. The files on disk keep their names.");
                 let r = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -1663,7 +1655,7 @@ impl App {
                 };
                 self.core.send(Command::Rename { key: key.clone(), name });
             }
-            if save || close || response.should_close() {
+            if save || close || closing {
                 self.rename = None;
             }
         }
@@ -1671,10 +1663,8 @@ impl App {
         if let Some(dialog) = &mut self.name {
             let (mut close, mut save) = (false, false);
             let what = if dialog.tag { "tag" } else { "category" };
-            let response = egui::Modal::new(egui::Id::unique("name")).show(ctx, |ui| {
-                ui.set_width(320.0);
-                ui.heading(format!("New {what}"));
-                ui.add_space(4.0);
+            let title = format!("New {what}");
+            let ((), closing) = crate::window::dialog(ctx, "name-window", &title, 320.0, |ui| {
                 let n = dialog.keys.len();
                 ui.label(if n == 0 {
                     format!("Name of the new {what}")
@@ -1744,7 +1734,7 @@ impl App {
                 });
                 close = true;
             }
-            if close || response.should_close() {
+            if close || closing {
                 self.name = None;
             }
         }
@@ -1759,10 +1749,7 @@ impl App {
             let (mut close, mut save) = (false, false);
             let core = &self.core;
             let snap = &self.snap;
-            let response = egui::Modal::new(egui::Id::unique("feeds")).show(ctx, |ui| {
-                ui.set_width(560.0);
-                ui.heading("Feeds");
-                ui.add_space(4.0);
+            let ((), closing) = crate::window::dialog(ctx, "feeds-window", "Feeds", 560.0, |ui| {
                 ui.label(
                     RichText::new(
                         "RSS and Atom feeds are read every 15 minutes. Every item whose title has all \
@@ -1900,7 +1887,7 @@ impl App {
                 core.send(Command::SetFeeds(feeds));
                 close = true;
             }
-            if close || response.should_close() {
+            if close || closing {
                 self.feeds = None;
                 self.core.send(Command::PreviewFeed(None));
             }

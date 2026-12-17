@@ -22,10 +22,7 @@ impl LimitsDialog {
     pub(super) fn show(&mut self, ctx: &egui::Context, core: &Core) -> bool {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
-        let response = egui::Modal::new(egui::Id::unique("limits")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading("Limits");
-            ui.add_space(6.0);
+        let ((), closing) = crate::window::dialog(ctx, "limits-window", "Limits", 460.0, |ui| {
             ui.label(RichText::new("Slow mode: speed limits in KiB/s. 0 means no limit.").weak());
             egui::Grid::new("slow")
                 .num_columns(2)
@@ -136,7 +133,7 @@ impl LimitsDialog {
             core.send(Command::SetLimitSettings(self.limits));
             close = true;
         }
-        close || response.should_close()
+        close || closing
     }
 }
 

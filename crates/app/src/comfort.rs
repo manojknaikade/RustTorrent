@@ -289,7 +289,6 @@ impl Extras {
         }
         if close_stats {
             self.stats = false;
-            crate::window::forget(ctx, STATS_ID);
         }
         if open_log {
             self.open_log();
@@ -301,7 +300,6 @@ impl Extras {
             });
             if close {
                 self.log = None;
-                crate::window::forget(ctx, LOG_ID);
             }
         }
     }

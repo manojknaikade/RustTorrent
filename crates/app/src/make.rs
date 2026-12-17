@@ -110,10 +110,7 @@ impl CreateDialog {
         }
         let working = self.after.is_some();
         let mut close = false;
-        let response = egui::Modal::new(egui::Id::unique("create")).show(ctx, |ui| {
-            ui.set_width(520.0);
-            ui.heading("Create torrent");
-            ui.add_space(4.0);
+        let ((), closing) = crate::window::dialog(ctx, "create-window", "Create torrent", 520.0, |ui| {
             ui.add_enabled_ui(!working, |ui| self.form(ui));
             ui.add_space(8.0);
             if working {
@@ -157,7 +154,7 @@ impl CreateDialog {
             // Progress arrives once a second; keep the bar moving without input.
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        close || (!working && response.should_close())
+        close || (!working && closing)
     }
 
     fn form(&mut self, ui: &mut egui::Ui) {

@@ -84,9 +84,9 @@ fn note(ui: &mut egui::Ui, text: &str) {
 
 /// A heading for a part of a page.
 fn part(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(12.0);
-    ui.label(RichText::new(text).strong());
-    ui.add_space(2.0);
+    ui.add_space(14.0);
+    ui.label(RichText::new(text).size(14.0).strong());
+    ui.add_space(4.0);
 }
 
 pub(super) struct SettingsDialog {
@@ -214,9 +214,6 @@ pub(super) fn show(dialog: &mut SettingsDialog, ctx: &egui::Context, core: &Core
     let size = [[760.0, 560.0], [620.0, 400.0]];
     let (mut out, close) = crate::window::show(ctx, ID, "Settings", size, false, |ui| body(ui, dialog, core, snap));
     out.close |= close;
-    if out.close {
-        crate::window::forget(ctx, ID);
-    }
     out
 }
 
@@ -232,11 +229,15 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
         .frame(nav)
         .show(ui, |ui| {
             for (group, pages) in GROUPS {
-                ui.label(RichText::new(group.to_uppercase()).small().strong().weak());
-                ui.add_space(2.0);
+                // Normal-size text with room around it: small capitals read as cramped.
+                ui.horizontal(|ui| {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(*group).size(13.0).strong().weak());
+                });
+                ui.add_space(4.0);
                 for &(page, name) in *pages {
                     let mut button =
-                        egui::Button::selectable(d.page == page, name).min_size(egui::vec2(ui.available_width(), 26.0));
+                        egui::Button::selectable(d.page == page, name).min_size(egui::vec2(ui.available_width(), 28.0));
                     if bad.contains(&page) {
                         button = button.right_text(RichText::new("!").strong().color(red));
                     } else {
@@ -246,7 +247,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                         d.page = page;
                     }
                 }
-                ui.add_space(12.0);
+                ui.add_space(14.0);
             }
         });
 
@@ -276,8 +277,10 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
             .id_salt(d.page)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.heading(title(d.page));
-                ui.add_space(4.0);
+                ui.add_space(2.0);
+                ui.label(RichText::new(title(d.page)).size(20.0).strong());
+                ui.add_space(6.0);
+                ui.separator();
                 match d.page {
                     Page::Saving => saving(ui, d, core, snap),
                     Page::Categories => categories(ui, core, snap),
