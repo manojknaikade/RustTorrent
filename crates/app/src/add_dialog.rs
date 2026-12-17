@@ -160,11 +160,7 @@ impl AddQueue {
                 Some(f) if f.ready && f.error.is_some() => {
                     let error = f.error.clone().unwrap_or_default();
                     ui.label(RichText::new(error).small().color(crate::theme::palette(ui).danger));
-                    ui.label(
-                        RichText::new("It can still be added. All files will be downloaded.")
-                            .small()
-                            .weak(),
-                    );
+                    crate::theme::note(ui, "It can still be added. All files will be downloaded.");
                 }
                 Some(f) if f.ready => {
                     let total: u64 = f.files.iter().map(|m| m.len).sum();
@@ -212,11 +208,7 @@ impl AddQueue {
                         ui.spinner();
                         ui.label("Fetching the file list…");
                     });
-                    ui.label(
-                        RichText::new("You can add it now. Then all files will be downloaded.")
-                            .small()
-                            .weak(),
-                    );
+                    crate::theme::note(ui, "You can add it now. Then all files will be downloaded.");
                 }
             }
             ui.add_space(8.0);
