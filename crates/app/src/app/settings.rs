@@ -6,6 +6,7 @@ use rusttorrent_core::store::WatchFolder;
 use rusttorrent_core::{import, Command, Core, Schedule, Snapshot};
 
 use super::names_in_use;
+use crate::theme::{self, note, section};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Page {
@@ -76,17 +77,6 @@ pub(super) fn time_edit(ui: &mut egui::Ui, min: &mut u16) {
             .custom_formatter(|v, _| format!("{v:02}")),
     );
     *min = h * 60 + m;
-}
-
-fn note(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
-}
-
-/// A heading for a part of a page.
-fn part(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(14.0);
-    ui.label(RichText::new(text).size(14.0).strong());
-    ui.add_space(4.0);
 }
 
 pub(super) struct SettingsDialog {
@@ -245,7 +235,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                     // Normal-size text with room around it: small capitals read as cramped.
                     ui.horizontal(|ui| {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(*group).size(13.0).strong().weak());
+                        ui.label(theme::group_label(*group));
                     });
                     ui.add_space(4.0);
                     for &(page, name) in *pages {
@@ -293,7 +283,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(2.0);
-                ui.label(RichText::new(title(d.page)).size(20.0).strong());
+                theme::title(ui, title(d.page));
                 ui.add_space(6.0);
                 ui.separator();
                 match d.page {
@@ -314,7 +304,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
 }
 
 fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot) {
-    part(ui, "New torrents are saved to");
+    section(ui, "New torrents are saved to");
     ui.horizontal(|ui| {
         let start = &snap.settings.download_dir;
         if let Some(dir) = crate::folders::button(ui, "Change", &snap.settings.recent_dirs, start) {
@@ -322,7 +312,7 @@ fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapsho
         }
         ui.add(egui::Label::new(snap.settings.download_dir.display().to_string()).truncate());
     });
-    part(ui, "Unfinished downloads are kept in");
+    section(ui, "Unfinished downloads are kept in");
     ui.horizontal(|ui| {
         let incomplete = snap.settings.incomplete_dir.as_ref();
         let start = incomplete.unwrap_or(&snap.settings.download_dir);
@@ -344,7 +334,7 @@ fn saving(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapsho
     note(ui, "Each torrent is moved to its own folder once it finishes.");
     note(ui, "Folders change as soon as they are chosen.");
 
-    part(ui, "Disk space");
+    section(ui, "Disk space");
     ui.horizontal(|ui| {
         let mut on = d.keep_free_mib > 0;
         if ui
@@ -430,7 +420,7 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
         "Torrents from the watch folder, feeds and the remote page are added without asking.",
     );
 
-    part(ui, "Add .torrent files put in these folders");
+    section(ui, "Add .torrent files put in these folders");
     let mut gone = None;
     for (i, (dir, category)) in d.watch_dirs.iter_mut().enumerate() {
         ui.horizontal(|ui| {
@@ -463,7 +453,7 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
     }
     note(ui, "A file that has been added is renamed to end in “.added”.");
 
-    part(ui, "Take over the torrents of another app");
+    section(ui, "Take over the torrents of another app");
     ui.horizontal(|ui| {
         for client in [import::Client::Transmission, import::Client::QBittorrent] {
             if ui.button(format!("Import from {}…", client.name())).clicked() {
@@ -488,7 +478,7 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
 }
 
 fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    part(ui, "Speed limits");
+    section(ui, "Speed limits");
     egui::Grid::new("limits")
         .num_columns(2)
         .spacing([12.0, 6.0])
@@ -512,7 +502,7 @@ fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
         });
     note(ui, "0 means no limit.");
 
-    part(ui, "Schedule");
+    section(ui, "Schedule");
     let sch = &mut d.schedule;
     ui.checkbox(&mut sch.enabled, "Transfer only at these times");
     ui.add_enabled_ui(sch.enabled, |ui| {
@@ -564,7 +554,7 @@ fn queue(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn network(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
-    part(ui, "Network interface");
+    section(ui, "Network interface");
     let label = |name: &str| match snap.interfaces.iter().find(|i| i.name == name) {
         Some(i) => format!("{name}  ({})", i.addrs.join(", ")),
         None => format!("{name}  (not connected)"),
@@ -594,12 +584,12 @@ fn network(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         "For a VPN: choose its interface and nothing is sent or received any other way. While \
          that interface is not connected, all traffic is blocked.",
     );
-    part(ui, "Connections");
+    section(ui, "Connections");
     crate::network::page(ui, &mut d.network, d.interface.as_deref(), d.remote_on, snap);
 }
 
 fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
-    ui.add_space(8.0);
+    section(ui, "Access");
     ui.checkbox(&mut d.remote_on, "Remote control from a browser");
     let has_password = snap.settings.remote.has_password();
     ui.add_enabled_ui(d.remote_on, |ui| {
@@ -633,19 +623,21 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
     } else if let Some(error) = &snap.remote_error {
         ui.label(RichText::new(error).small().color(red));
     } else if snap.remote_on {
+        section(ui, "Addresses");
         let port = snap.settings.remote.port;
         let scheme = if snap.settings.remote.https { "https" } else { "http" };
-        ui.label(RichText::new(format!("On now. On this computer: {scheme}://localhost:{port}")).small());
+        ui.label(format!("On now. On this computer: {scheme}://localhost:{port}"));
         if snap.settings.remote.lan {
             let other = (snap.interfaces.iter())
                 .flat_map(|i| &i.addrs)
                 .find(|a| a.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_loopback()));
             if let Some(addr) = other {
-                ui.label(RichText::new(format!("From a phone: {scheme}://{addr}:{port}")).small());
+                ui.label(format!("From a phone: {scheme}://{addr}:{port}"));
             }
         }
         if let Some(fingerprint) = &snap.remote_fingerprint {
-            ui.label(RichText::new(format!("Certificate fingerprint (SHA-256): {fingerprint}")).small());
+            ui.label(RichText::new("Certificate fingerprint (SHA-256)").weak());
+            ui.label(RichText::new(fingerprint).monospace());
         }
     }
     ui.add_space(4.0);
@@ -669,7 +661,7 @@ fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
     crate::comfort::system_page(ui, &mut d.comfort);
     #[cfg(target_os = "macos")]
     {
-        part(ui, "Magnet links and .torrent files");
+        section(ui, "Magnet links and .torrent files");
         let ours = d.handlers.ours();
         ui.horizontal_wrapped(|ui| {
             ui.label(d.handlers.describe());

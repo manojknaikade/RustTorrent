@@ -242,15 +242,15 @@ impl Extras {
                 [[480.0, 450.0], [480.0, 420.0]],
                 true,
                 |ui| {
-                    ui.label(RichText::new("Speed over the last 5 minutes").weak());
+                    ui.label(crate::theme::section_heading("Speed over the last 5 minutes"));
+                    ui.add_space(crate::theme::space::XS);
                     speed_graph(ui, &snap.speeds, Vec2::new(440.0, 140.0), true);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("↓ download").color(ink(DOWN)));
                         ui.label(RichText::new("↑ upload").color(ink(UP)));
                         ui.label(RichText::new("· dashed lines: peaks in these 5 minutes").weak().small());
                     });
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Since RustTorrent was started this time").weak());
+                    crate::theme::section(ui, "Since RustTorrent was started this time");
                     egui::Grid::new("this_run")
                         .num_columns(2)
                         .spacing([24.0, 4.0])
@@ -262,8 +262,7 @@ impl Extras {
                                 ui.end_row();
                             }
                         });
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Since RustTorrent was first started").weak());
+                    crate::theme::section(ui, "Since RustTorrent was first started");
                     let a = &snap.all_time;
                     let running = a.running_secs + now().saturating_sub(snap.running_since);
                     egui::Grid::new("all_time")
@@ -381,7 +380,7 @@ impl LogView {
                 if self.text.is_empty() {
                     ui.label(RichText::new("Nothing has been logged yet.").weak());
                 } else {
-                    ui.add(egui::Label::new(RichText::new(&self.text).monospace().size(11.0)).extend());
+                    ui.add(egui::Label::new(RichText::new(&self.text).monospace()).extend());
                 }
             });
     }
@@ -498,7 +497,7 @@ pub fn speed_graph(ui: &mut egui::Ui, speeds: &SpeedHistory, size: Vec2, labels:
     painter.add(Shape::line(line(|s| s.0), Stroke::new(width, down)));
 
     if labels {
-        let font = egui::FontId::proportional(10.0);
+        let font = crate::theme::font::caption();
         let weak = visuals.weak_text_color();
         let pad = Vec2::new(4.0, 2.0);
         // A dashed line at each direction's peak, in its colour.
@@ -807,7 +806,7 @@ pub fn columns_menu(ui: &mut egui::Ui, hidden: &[String]) -> Option<Vec<String>>
 
 /// The "When downloads finish" page of the Settings window.
 pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
-    ui.label(RichText::new("When a download finishes").weak());
+    crate::theme::section(ui, "When a download finishes");
     if cfg!(target_os = "macos") {
         ui.checkbox(&mut c.notify_finished, "Show a notification");
         if let Some(problem) = sys::notification_problem().filter(|_| c.notify_finished) {
@@ -826,13 +825,11 @@ pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
                 .desired_width(f32::INFINITY),
         );
     });
-    ui.label(
-        RichText::new("The torrent's name and folder are added at the end. Or put %N and %F where they should go.")
-            .small()
-            .weak(),
+    crate::theme::note(
+        ui,
+        "The torrent's name and folder are added at the end. Or put %N and %F where they should go.",
     );
-    ui.add_space(10.0);
-    ui.label(RichText::new("When all downloads finish").weak());
+    crate::theme::section(ui, "When all downloads finish");
     ui.vertical(|ui| {
         ui.radio_value(&mut c.when_all_done, WhenAllDone::Nothing, "Do nothing");
         ui.radio_value(&mut c.when_all_done, WhenAllDone::Quit, "Quit RustTorrent");
@@ -853,10 +850,9 @@ pub fn finished_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
         );
     });
     if matches!(c.when_all_done, WhenAllDone::Sleep | WhenAllDone::ShutDown) {
-        ui.label(
-            RichText::new("A 30-second countdown with a Cancel button comes first. Only downloads that finish after this is chosen count.")
-                .small()
-                .weak(),
+        crate::theme::note(
+            ui,
+            "A 30-second countdown with a Cancel button comes first. Only downloads that finish after this is chosen count.",
         );
     }
 }
@@ -868,8 +864,7 @@ pub fn system_page(ui: &mut egui::Ui, c: &mut ComfortSettings) {
         ui.checkbox(&mut c.menu_bar, "Show in the menu bar")
             .on_hover_text("Closing the window then keeps RustTorrent running in the menu bar, without a Dock icon.");
     }
-    ui.add_space(10.0);
-    ui.label(RichText::new("Look").weak());
+    crate::theme::section(ui, "Look");
     ui.horizontal(|ui| {
         ui.radio_value(&mut c.theme, Theme::System, "Same as the system");
         ui.radio_value(&mut c.theme, Theme::Dark, "Dark");

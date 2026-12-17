@@ -30,7 +30,8 @@ impl LimitsDialog {
         let (mut close, mut save) = (false, false);
         let l = &mut self.limits;
         let ((), closing) = crate::window::dialog(ctx, ID, "Limits", 460.0, |ui| {
-            ui.label(RichText::new("Slow mode: speed limits in KiB/s. 0 means no limit.").weak());
+            ui.label(crate::theme::section_heading("Slow mode"));
+            ui.add_space(crate::theme::space::XS);
             egui::Grid::new("slow")
                 .num_columns(2)
                 .spacing([12.0, 6.0])
@@ -46,6 +47,7 @@ impl LimitsDialog {
                     ui.add(egui::DragValue::new(&mut l.slow.up_kib).range(0..=4_000_000).speed(10));
                     ui.end_row();
                 });
+            crate::theme::note(ui, "Speed limits in KiB/s. 0 means no limit.");
             let sch = &mut l.slow.schedule;
             ui.checkbox(&mut sch.enabled, "Turn slow mode on at these times");
             ui.add_enabled_ui(sch.enabled, |ui| {
@@ -70,14 +72,12 @@ impl LimitsDialog {
                     }
                 });
             });
-            ui.label(
-                RichText::new("Slow mode can also be turned on and off by hand at the bottom of the window.")
-                    .small()
-                    .weak(),
+            crate::theme::note(
+                ui,
+                "Slow mode can also be turned on and off by hand at the bottom of the window.",
             );
 
-            ui.add_space(8.0);
-            ui.label(RichText::new("Seeding, in minutes. 0 means no limit.").weak());
+            crate::theme::section(ui, "Seeding");
             egui::Grid::new("seeding")
                 .num_columns(2)
                 .spacing([12.0, 6.0])
@@ -89,9 +89,9 @@ impl LimitsDialog {
                     ui.add(egui::DragValue::new(&mut l.seed_idle_min).range(0..=525_600).speed(1));
                     ui.end_row();
                 });
+            crate::theme::note(ui, "In minutes. 0 means no limit.");
 
-            ui.add_space(8.0);
-            ui.label(RichText::new("Queue. 0 means no limit.").weak());
+            crate::theme::section(ui, "Queue");
             egui::Grid::new("queue")
                 .num_columns(2)
                 .spacing([12.0, 6.0])
@@ -103,6 +103,7 @@ impl LimitsDialog {
                     ui.add(egui::DragValue::new(&mut l.max_active).range(0..=1000).speed(0.1));
                     ui.end_row();
                 });
+            crate::theme::note(ui, "0 means no limit.");
             ui.checkbox(&mut l.ignore_slow, "Do not count slow torrents");
             ui.add_enabled_ui(l.ignore_slow, |ui| {
                 ui.horizontal(|ui| {
@@ -120,11 +121,7 @@ impl LimitsDialog {
                 ui.add(egui::DragValue::new(&mut l.peers_per_torrent).range(0..=2000).speed(1));
                 ui.label(RichText::new(format!("0 means {ENGINE_PEERS}")).weak());
             });
-            ui.label(
-                RichText::new("Changing this stops and starts all transfers once.")
-                    .small()
-                    .weak(),
-            );
+            crate::theme::note(ui, "Changing this stops and starts all transfers once.");
 
             ui.add_space(4.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

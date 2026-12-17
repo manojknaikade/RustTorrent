@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 use rusttorrent_core::{Command, Core, NetworkSettings, ProxySettings, Snapshot};
 
+use crate::theme::note;
+
 pub struct Form {
     fixed_port: bool,
     port: u16,
@@ -58,10 +60,6 @@ impl Form {
         }
         self.proxy.problem()
     }
-}
-
-fn note(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
 }
 
 /// The Network page of the Settings window, below the interface chosen on it.

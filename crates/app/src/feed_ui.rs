@@ -68,10 +68,9 @@ pub(crate) fn preview(ui: &mut egui::Ui, core: &Core, preview: &FeedPreview, fee
         }
         let rule = feed.map(Feed::rule);
         if feed.is_some_and(|f| f.newer_only) && !preview.primed {
-            ui.label(
-                RichText::new("Only newer items are taken: these are all skipped when the feed is first read.")
-                    .small()
-                    .weak(),
+            crate::theme::note(
+                ui,
+                "Only newer items are taken: these are all skipped when the feed is first read.",
             );
         }
         let category = feed.and_then(|f| f.category.clone());

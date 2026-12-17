@@ -307,7 +307,7 @@ fn bar(ui: &mut egui::Ui, t: &TorrentView) {
     ui.add(
         egui::ProgressBar::new(t.progress())
             .fill(color(t.state).gamma_multiply(0.75))
-            .text(RichText::new(text).size(11.0))
+            .text(RichText::new(text).small())
             .desired_height(14.0),
     );
 }
@@ -573,7 +573,7 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
-        ui.label(RichText::new("STATUS").small().weak());
+        ui.label(crate::theme::group_label("Status"));
         for (f, count) in Filter::ALL.into_iter().zip(self.side.status) {
             let text = format!("{}  {count}", f.label());
             let on = self.filter == f;
@@ -593,13 +593,13 @@ impl App {
         let (mut new_category, mut remove) = (false, None::<String>);
         let mut set_dir: Option<(String, Option<std::path::PathBuf>)> = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            for (title, names, tag) in [("CATEGORIES", categories, false), ("TAGS", tags, true)] {
+            for (title, names, tag) in [("Categories", categories, false), ("Tags", tags, true)] {
                 if tag && names.is_empty() {
                     continue;
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(title).small().weak());
+                    ui.label(crate::theme::group_label(title));
                     if !tag {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let add = ui.small_button("+").on_hover_text("New category");
@@ -680,7 +680,7 @@ impl App {
         };
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.add(egui::Label::new(RichText::new(&t.name).strong().size(15.0)).truncate());
+            ui.add(egui::Label::new(crate::theme::section_heading(&t.name)).truncate());
         });
         ui.horizontal(|ui| {
             for (tab, name) in [
@@ -716,7 +716,7 @@ impl App {
         ui.add(
             egui::ProgressBar::new(t.progress())
                 .fill(color(t.state).gamma_multiply(0.8))
-                .text(RichText::new(format!("{:.1}%", t.progress() * 100.0)).size(11.0))
+                .text(RichText::new(format!("{:.1}%", t.progress() * 100.0)).small())
                 .desired_height(18.0),
         );
         if let Some(map) = self.snap.pieces.as_ref().filter(|m| m.key == t.key) {
@@ -922,16 +922,15 @@ impl App {
             }
         });
         if n > 1 || t.done < t.total {
-            ui.label(
-                RichText::new(if t.in_order {
+            crate::theme::note(
+                ui,
+                if t.in_order {
                     "Downloads in order: high-priority files first, then normal, then low, by name within each, \
                      each file from its start to its end."
                 } else {
                     "Downloads out of order: pieces of high-priority files first, then normal, then low, \
                      each group in random order."
-                })
-                .small()
-                .weak(),
+                },
             );
         }
         egui::ScrollArea::vertical()
