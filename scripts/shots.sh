@@ -63,8 +63,12 @@ unlock() {
     locked=0
 }
 trap 'stop; unlock' EXIT
-trap 'stop; unlock; exit 130' INT TERM
-if ! err="$(mkdir "$lock" 2>&1)"; then
+# INT and TERM are held off while the lock is made, so none can land between mkdir and
+# `locked=1` and leave the lock behind. A held-off signal is not delivered later.
+trap '' INT TERM
+if err="$(mkdir "$lock" 2>&1)"; then
+    locked=1
+else
     if [ -d "$lock" ]; then
         echo "Another shots.sh run is using $out (remove $lock if none is)." >&2
     else
@@ -72,10 +76,12 @@ if ! err="$(mkdir "$lock" 2>&1)"; then
     fi
     exit 1
 fi
-locked=1
+trap 'stop; unlock; exit 130' INT TERM
 
 echo "Building with the shot feature…"
-cargo build --manifest-path "$root/Cargo.toml" -p rusttorrent --features shot &
+# From the repository, so only its own cargo settings apply. Every path below is absolute.
+cd "$root"
+cargo build -p rusttorrent --features shot &
 pid=$!
 finish
 
