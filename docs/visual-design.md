@@ -226,8 +226,8 @@ through it.
 
 | Kind | Look | When |
 |------|------|------|
-| Primary | accent fill, white text (`theme::primary_button`) | The one action a dialog exists for: Add, Save, Create, Quit. At most one per window. |
-| Destructive | danger fill, white text (`theme::danger_button`) | Primary action that deletes: "Remove and delete files". Plain "Remove" (keeps files) stays primary. |
+| Primary | light-theme accent fill (`#1F6FD1`) in both themes, white text (`theme::primary_button`) | The one action a dialog exists for: Add, Save, Create, Quit. At most one per window. |
+| Destructive | light-theme danger fill (`#C9372C`) in both themes, white text (`theme::danger_button`) | Primary action that deletes: "Remove and delete files". Plain "Remove" (keeps files) stays primary. |
 | Secondary | egui default button | Everything else: Cancel, Close, Preview, Reload |
 | Small | `ui.small_button` | Inline in dense lists only: "+" by a group label, All/None, Play/Copy link |
 | Toolbar | egui default button, no ellipsis | Top bar |

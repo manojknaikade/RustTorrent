@@ -243,13 +243,16 @@ pub fn empty(ui: &mut egui::Ui, text: impl Into<String>) {
 // Buttons.
 
 /// The one main action of a window: accent fill, white text.
-pub fn primary_button(ui: &egui::Ui, text: impl Into<String>) -> egui::Button<'static> {
-    filled_button(palette(ui).accent, text)
+///
+/// Filled buttons take the light theme's deeper blue and red in both themes: white text
+/// on the dark theme's brighter ones is too faint.
+pub fn primary_button(_ui: &egui::Ui, text: impl Into<String>) -> egui::Button<'static> {
+    filled_button(LIGHT.accent, text)
 }
 
 /// A main action that deletes: danger fill, white text.
-pub fn danger_button(ui: &egui::Ui, text: impl Into<String>) -> egui::Button<'static> {
-    filled_button(palette(ui).danger, text)
+pub fn danger_button(_ui: &egui::Ui, text: impl Into<String>) -> egui::Button<'static> {
+    filled_button(LIGHT.danger, text)
 }
 
 fn filled_button(fill: Color32, text: impl Into<String>) -> egui::Button<'static> {
@@ -445,6 +448,13 @@ mod tests {
                 let r = contrast(text_on(c), c);
                 assert!(r >= 3.0, "text on {c:?}: {r:.2}");
             }
+        }
+    }
+
+    #[test]
+    fn filled_buttons_are_readable() {
+        for fill in [LIGHT.accent, LIGHT.danger] {
+            assert!(contrast(Color32::WHITE, fill) >= 4.5, "white on {fill:?}");
         }
     }
 }
