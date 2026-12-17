@@ -87,6 +87,9 @@ pub(super) struct SettingsDialog {
     max_downloads: u32,
     /// Peers each torrent may be connected to at once. 0 uses the engine's own number.
     peers_per_torrent: u32,
+    /// The number when the dialog opened: only a change made here is sent, so a number
+    /// set meanwhile in the Limits window is not put back.
+    peers_opened: u32,
     ratio_on: bool,
     /// The ratio itself (1.5), not the percent the core stores.
     ratio: f32,
@@ -122,6 +125,7 @@ impl SettingsDialog {
             up_kib: s.up_limit_kib,
             max_downloads: s.max_downloads,
             peers_per_torrent: s.limits.peers_per_torrent,
+            peers_opened: s.limits.peers_per_torrent,
             ratio_on: s.ratio_limit_pct > 0,
             ratio: if s.ratio_limit_pct > 0 {
                 s.ratio_limit_pct as f32 / 100.0
@@ -725,7 +729,7 @@ fn save_all(d: &mut SettingsDialog, core: &Core, snap: &Snapshot) {
         },
         schedule: d.schedule,
     });
-    if d.peers_per_torrent != snap.settings.limits.peers_per_torrent {
+    if d.peers_per_torrent != d.peers_opened {
         core.send(Command::SetLimitSettings(rusttorrent_core::LimitSettings {
             peers_per_torrent: d.peers_per_torrent,
             ..snap.settings.limits
