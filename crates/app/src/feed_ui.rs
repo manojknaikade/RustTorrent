@@ -80,7 +80,7 @@ pub(crate) fn preview(ui: &mut egui::Ui, core: &Core, preview: &FeedPreview, fee
             .show(ui, |ui| {
                 egui::Grid::new("feed preview items")
                     .num_columns(3)
-                    .spacing([10.0, 4.0])
+                    .spacing(crate::theme::FACTS_GRID)
                     .striped(true)
                     .show(ui, |ui| {
                         for item in &preview.items {

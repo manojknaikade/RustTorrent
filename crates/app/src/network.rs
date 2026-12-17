@@ -74,7 +74,7 @@ pub fn page(ui: &mut egui::Ui, form: &mut Form, interface: Option<&str>, remote_
     if let Some(problem) = form.problem(interface) {
         ui.label(RichText::new(problem).small().color(crate::theme::palette(ui).danger));
     }
-    ui.add_space(8.0);
+    ui.add_space(crate::theme::space::S);
     body(ui, form, snap);
 }
 
@@ -83,7 +83,7 @@ fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {
         ui,
         "Most changes here restart the torrent engine, so transfers pause for a few seconds. NAT-PMP, the block list and banned peers change without a restart.",
     );
-    ui.add_space(4.0);
+    ui.add_space(crate::theme::space::XS);
     ui.horizontal(|ui| {
         ui.checkbox(&mut form.fixed_port, "Listen on port");
         ui.add_enabled(
@@ -100,7 +100,7 @@ fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {
         note(ui, "Off: any free port, a new one each time the app starts.");
     }
 
-    ui.add_space(6.0);
+    ui.add_space(crate::theme::space::S);
     ui.checkbox(&mut form.upnp, "Ask the router to forward the port (UPnP)");
     ui.add_enabled(
         !form.proxy.enabled,
@@ -155,13 +155,13 @@ fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {
         "Peer exchange is always on for public torrents: the torrent engine has no switch for it.",
     );
 
-    ui.add_space(6.0);
+    ui.add_space(crate::theme::space::S);
     let proxy = &mut form.proxy;
     ui.checkbox(&mut proxy.enabled, "Use a SOCKS5 proxy");
     ui.add_enabled_ui(proxy.enabled, |ui| {
         egui::Grid::new("proxy")
             .num_columns(2)
-            .spacing([12.0, 4.0])
+            .spacing(crate::theme::FORM_GRID)
             .show(ui, |ui| {
                 ui.label("Address");
                 ui.horizontal(|ui| {
@@ -206,7 +206,7 @@ fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {
         },
     );
 
-    ui.add_space(6.0);
+    ui.add_space(crate::theme::space::S);
     ui.label("IP block list");
     ui.horizontal(|ui| {
         if ui.button("Choose…").clicked() {
@@ -240,7 +240,7 @@ fn body(ui: &mut egui::Ui, form: &mut Form, snap: &Snapshot) {
         ui.label(RichText::new(text).small());
     }
 
-    ui.add_space(6.0);
+    ui.add_space(crate::theme::space::S);
     ui.label("Banned peers");
     if form.banned.is_empty() {
         note(ui, "None. Right-click a peer in the Peers tab to ban it.");

@@ -223,7 +223,7 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
     let (bad, problem) = d.problems(snap);
     let red = crate::theme::palette(ui).danger;
 
-    let nav = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(10, 12));
+    let nav = egui::Frame::side_top_panel(ui.style()).inner_margin(theme::space::M as i8);
     egui::Panel::left("settings-pages")
         .resizable(false)
         .exact_size(200.0)
@@ -234,10 +234,11 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                 for (group, pages) in GROUPS {
                     // Normal-size text with room around it: small capitals read as cramped.
                     ui.horizontal(|ui| {
-                        ui.add_space(6.0);
+                        // Lines the group name up with the text of the page buttons below it.
+                        ui.add_space(ui.spacing().button_padding.x);
                         ui.label(theme::group_label(*group));
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(theme::space::XS);
                     for &(page, name) in *pages {
                         let mut button = egui::Button::selectable(d.page == page, name)
                             .min_size(egui::vec2(ui.available_width(), 28.0));
@@ -250,12 +251,13 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
                             d.page = page;
                         }
                     }
-                    ui.add_space(14.0);
+                    ui.add_space(theme::space::L);
                 }
             });
         });
 
-    let buttons = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(14, 10));
+    let buttons = egui::Frame::side_top_panel(ui.style())
+        .inner_margin(egui::Margin::symmetric(theme::space::L as i8, theme::space::M as i8));
     egui::Panel::bottom("settings-buttons")
         .resizable(false)
         .frame(buttons)
@@ -282,9 +284,9 @@ fn body(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core, snap: &Snapshot)
             .id_salt(d.page)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(2.0);
+                ui.add_space(theme::space::XXS);
                 theme::title(ui, title(d.page));
-                ui.add_space(6.0);
+                ui.add_space(theme::space::S);
                 ui.separator();
                 match d.page {
                     Page::Saving => saving(ui, d, core, snap),
@@ -364,7 +366,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
          there. Changing a folder here does not move torrents already in the category. Folders \
          change as soon as they are chosen.",
     );
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     let mut names = names_in_use(snap).0;
     for name in snap.settings.category_dirs.keys() {
         if !names.contains(name) {
@@ -377,7 +379,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
     }
     egui::Grid::new("category-dirs-grid")
         .num_columns(3)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .striped(true)
         .show(ui, |ui| {
             for name in names {
@@ -410,7 +412,7 @@ fn categories(ui: &mut egui::Ui, core: &Core, snap: &Snapshot) {
 }
 
 fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.checkbox(
         &mut d.ask_before_add,
         "Ask where to save and which files to download when adding",
@@ -424,7 +426,7 @@ fn adding(ui: &mut egui::Ui, d: &mut SettingsDialog, core: &Core) {
     let mut gone = None;
     for (i, (dir, category)) in d.watch_dirs.iter_mut().enumerate() {
         ui.horizontal(|ui| {
-            let stop = ui.small_button("✕").on_hover_text("Stop watching this folder");
+            let stop = ui.small_button("Remove").on_hover_text("Stop watching this folder");
             crate::comfort::name(&stop, egui::Role::Button, "Stop watching this folder");
             if stop.clicked() {
                 gone = Some(i);
@@ -481,7 +483,7 @@ fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
     section(ui, "Speed limits");
     egui::Grid::new("limits")
         .num_columns(2)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .show(ui, |ui| {
             ui.label("Download");
             ui.add(
@@ -530,15 +532,15 @@ fn speed(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn queue(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     egui::Grid::new("rules")
         .num_columns(2)
-        .spacing([12.0, 6.0])
+        .spacing(theme::FORM_GRID)
         .show(ui, |ui| {
             ui.label("Downloads at once");
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut d.max_downloads).range(0..=100).speed(0.1));
-                ui.label(RichText::new("0 means no limit").weak());
+                note(ui, "0 means no limit.");
             });
             ui.end_row();
             ui.checkbox(&mut d.ratio_on, "Stop seeding at ratio");
@@ -595,7 +597,7 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
     ui.add_enabled_ui(d.remote_on, |ui| {
         egui::Grid::new("remote")
             .num_columns(2)
-            .spacing([12.0, 6.0])
+            .spacing(theme::FORM_GRID)
             .show(ui, |ui| {
                 ui.label("Port");
                 ui.add(egui::DragValue::new(&mut d.remote_port).range(1024..=65535));
@@ -616,7 +618,7 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
         ui.checkbox(&mut d.remote_lan, "Allow other devices on my network");
         ui.checkbox(&mut d.remote_https, "Use HTTPS");
     });
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     let red = crate::theme::palette(ui).danger;
     if let Some(problem) = d.remote_problem(snap) {
         ui.label(RichText::new(problem).small().color(red));
@@ -640,7 +642,7 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
             ui.label(RichText::new(fingerprint).monospace());
         }
     }
-    ui.add_space(4.0);
+    ui.add_space(theme::space::XS);
     note(
         ui,
         if d.remote_https {
@@ -657,7 +659,7 @@ fn remote(ui: &mut egui::Ui, d: &mut SettingsDialog, snap: &Snapshot) {
 }
 
 fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     crate::comfort::system_page(ui, &mut d.comfort);
     #[cfg(target_os = "macos")]
     {
@@ -681,9 +683,9 @@ fn appearance(ui: &mut egui::Ui, d: &mut SettingsDialog) {
 }
 
 fn about(ui: &mut egui::Ui, out: &mut Outcome) {
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.label(format!("RustTorrent {}", rusttorrent_core::VERSION));
-    ui.add_space(8.0);
+    ui.add_space(theme::space::S);
     ui.horizontal(|ui| {
         out.open_stats = ui.button("Statistics…").clicked();
         out.open_log = ui.button("Show log…").clicked();
