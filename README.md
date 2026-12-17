@@ -54,7 +54,7 @@ Limits
 - Global download and upload speed limits, limits for one torrent (in its details), and "slow mode": a second set of limits switched from the status bar or by its own schedule.
 - Queue: how many torrents download at once, seed at once, and are active at once; slow torrents can be left out of the count. Reorder from the right-click menu.
 - Stop seeding at a ratio (for all torrents or for one), after a seeding time, or after a time without upload.
-- Peers per torrent. Trackers are asked for up to 200 peers, a peer that does not answer in 5 s frees its slot (10 s through a proxy), and when every slot is full and others wait, a peer that has kept the download choked for 90 s makes room.
+- Peers per torrent (128 unless changed; set in Settings → Queue and seeding or the Limits window). Trackers are asked for up to 200 peers, a peer that does not answer in 5 s frees its slot (10 s through a proxy), and when every slot is full and others wait, a peer that has kept the download choked for 90 s makes room.
 - Schedule: allow transfers only between two times of day, on chosen days.
 
 Network
@@ -197,6 +197,7 @@ cargo test --workspace
 - Sleep and shut down were checked by automated tests only, not by letting a Mac sleep or shut down.
 - Import was tested against hand-made files only, not files written by Transmission or qBittorrent. Transmission's folder for unfinished downloads is not read. qBittorrent entries that never got their `.torrent` data (magnet links still looking for it) are skipped.
 - The "Open them in RustTorrent" button and "Keep it that way" in Settings were tested by automated tests and by making the same macOS calls from a script with qBittorrent installed, not by clicking them in the app.
+- In 0.16.2, Peers per torrent in Settings was seen only in a test picture; saving it from there was not tried by hand. If the Limits window is open while Settings is saved, saving the Limits window afterwards puts back the peer number it opened with.
 - In 0.16.1, the smoother resizing of Settings and the Log was tried by hand on one Mac only. eframe, the window library, is carried with a small change of its own (`vendor/eframe`).
 - In 0.16, the question before quitting was seen only in a test picture, not by pressing Cmd-Q or closing the window while downloading. The countdown and error windows after all downloads finish were not opened by hand and have no test picture. The warning bars and a part-filled progress bar were not seen on screen.
 - In 0.15.5, the windows of their own were checked on screen for Settings, the statistics, Limits and Feeds. Remove, Rename, the new category or tag and making a torrent were not opened by hand, no window was dragged past the main window by hand, and the look shown at once in Settings was not clicked through by hand.
